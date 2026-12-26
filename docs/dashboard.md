@@ -17,6 +17,11 @@ not public.
 
 It takes under a minute to build and lands at about half a megabyte.
 
+Every chart answers to the pointer. Moving across one brings up a crosshair and a readout
+listing each line's value at that date or week, so a number can be taken off the page without
+reading it against an axis. Nothing lives only in a tooltip: every value in one is also in a
+table or a direct label on the page.
+
 ### The four sliders
 
 **Transmission potential** multiplies the fitted R_T,max, from half to twice. This is the
@@ -41,20 +46,36 @@ one: past the optimum, warming reduces transmission.
 *What if* is the sliders and the curve they produce, against the season as fitted.
 
 *The season as it was* is the fit itself: every report against what the model expected, with the
-95 per cent posterior predictive interval, and R_T(t) below it. A model that misses the observed
-points here cannot be trusted on the other tabs, which is why this panel exists.
+95 per cent posterior predictive interval, and R_T(t) below it with the date it crossed one
+marked. Four headline numbers sit above them: the peak reproduction number, that crossing date
+with its interval, the infections behind the reported cases, and the attack rate. A model that
+misses the observed points here cannot be trusted on the other tabs, which is why this panel
+exists.
 
-*The seasons ahead* shows the projections, when `arbofit project` has been run. The window of
-vulnerability is the one to look at first: the weeks of the year in which one infected traveller
-can start something.
+*The seasons ahead* shows the projections, when `arbofit project` has been run. Three selectors
+sit above it, for the climate, the importation level and the response, and the probabilities
+below them change as you choose: this is the panel for asking what an earlier response is worth
+before deciding to fund one. Under them, the window of vulnerability gives the weeks of the year
+in which one infected traveller can start something.
 
 *Can it be forecast?* holds the rolling-origin benchmark, when `arbofit backtest` has been run:
-the scoreboard with coverage beside every score, and skill against the forecast horizon. It is
-the tab that answers whether a weekly forecast is worth having here at all.
+the scoreboard with coverage beside every score, and skill against the forecast horizon. Six
+models are drawn and labelled, the rest go in as grey context and stay in the table, because a
+seventh hue is not a colour anybody can tell from the first six. A checkbox brings in the
+conformal copies. It is the tab that answers whether a weekly forecast is worth having here at
+all.
 
 *Temperature* is the thermal curve the whole model rests on, with the range this season actually
 spent marked on it. It is the panel to show someone who asks why a model would care about
 temperature at all.
+
+### Colour
+
+The series colours are the Okabe-Ito hues, stepped twice: one column for the light surface and a
+darker column for the dark one. Both were checked for the lightness band, the chroma floor,
+separation under deuteranopia, protanopia and tritanopia, and contrast against their own
+background. Dark mode is a second palette rather than an inversion, because three of the light
+steps are too light to hold against a dark background.
 
 ### What the page cannot say
 

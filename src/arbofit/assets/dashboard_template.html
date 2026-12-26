@@ -5,9 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>arbofit dashboard</title>
 <style>
-  /* The palette is the Okabe-Ito set the figures use, so a screenshot of this page and a panel of
-     the paper sit beside each other without clashing. Every pair carries enough contrast to read
-     in greyscale and to survive the common forms of colour blindness. */
+  /* Series colours are the Okabe-Ito hues, stepped twice: the light column is the set the
+     printed figures use, and the dark column is the same hues re-stepped for a dark surface.
+     Both columns were checked for the lightness band, the chroma floor, separation under
+     deuteranopia, protanopia and tritanopia, and contrast against their own surface. Dark mode
+     is a second palette rather than an inversion, because three of the light steps are too
+     light to hold their own against a dark background. */
   :root {
     --blue: #0072B2;
     --vermilion: #D55E00;
@@ -17,16 +20,21 @@
     --sky: #56B4E9;
     --ink: #111111;
     --ink2: #4d4d4d;
-    --gray: #9a9a9a;
+    --gray: #8f8f8f;
     --grid: #e8e8e8;
     --paper: #ffffff;
     --panel: #f7f7f7;
     --edge: #e0e0e0;
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 6px 18px rgba(0, 0, 0, 0.05);
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
+      --orange: #C08800;
+      --purple: #B05F8C;
+      --sky: #3A93C9;
       --ink: #f2f2f2; --ink2: #c4c4c4; --gray: #8a8a8a; --grid: #2e2e2e;
       --paper: #141414; --panel: #1d1d1d; --edge: #323232;
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 6px 18px rgba(0, 0, 0, 0.45);
     }
   }
   * { box-sizing: border-box; }
@@ -34,48 +42,79 @@
     margin: 0; padding: 24px 16px 64px;
     background: var(--paper); color: var(--ink);
     font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-    font-variant-numeric: tabular-nums;
   }
   .wrap { max-width: 1180px; margin: 0 auto; }
-  header { border-bottom: 1px solid var(--edge); padding-bottom: 14px; margin-bottom: 22px; }
+  header { border-bottom: 1px solid var(--edge); padding-bottom: 14px; margin-bottom: 18px; }
   h1 { font-size: 22px; margin: 0 0 4px; font-weight: 650; letter-spacing: -0.01em; }
-  h2 { font-size: 15px; margin: 0 0 10px; font-weight: 600; }
+  h2 { font-size: 15px; margin: 22px 0 10px; font-weight: 600; }
+  h2:first-child { margin-top: 0; }
   .sub { color: var(--ink2); font-size: 13.5px; }
   .grid2 { display: grid; grid-template-columns: 320px 1fr; gap: 22px; align-items: start; }
   @media (max-width: 860px) { .grid2 { grid-template-columns: 1fr; } }
   .panel { background: var(--panel); border: 1px solid var(--edge); border-radius: 10px; padding: 16px; }
   .control { margin-bottom: 18px; }
-  .control:last-child { margin-bottom: 4px; }
+  .control:last-of-type { margin-bottom: 14px; }
   .control label { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 6px; }
   .control .val { font-weight: 650; color: var(--blue); }
   input[type=range] { width: 100%; accent-color: var(--blue); }
   .hint { font-size: 11.5px; color: var(--gray); margin-top: 4px; }
+
+  /* One row of controls above the charts they scope, never inside a chart. */
+  .filters { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end; margin-bottom: 18px; }
+  .filters .f { display: flex; flex-direction: column; gap: 4px; }
+  .filters label { font-size: 11.5px; color: var(--ink2); text-transform: uppercase; letter-spacing: 0.04em; }
+  select, .toggle {
+    font: inherit; font-size: 13px; padding: 6px 10px; border-radius: 8px;
+    border: 1px solid var(--edge); background: var(--paper); color: var(--ink);
+  }
+  .toggle { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; }
+
   .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 18px; }
   @media (max-width: 720px) { .kpis { grid-template-columns: repeat(2, 1fr); } }
   .kpi { background: var(--panel); border: 1px solid var(--edge); border-radius: 10px; padding: 12px 14px; }
-  .kpi .n { font-size: 25px; font-weight: 650; line-height: 1.15; letter-spacing: -0.02em; }
+  .kpi .n { font-size: 25px; font-weight: 650; line-height: 1.15; letter-spacing: -0.02em;
+            font-variant-numeric: proportional-nums; }
   .kpi .l { font-size: 11.5px; color: var(--ink2); text-transform: uppercase; letter-spacing: 0.04em; }
-  .kpi .d { font-size: 12px; margin-top: 2px; }
+  .kpi .d { font-size: 12px; margin-top: 2px; color: var(--ink2); }
   .up { color: var(--vermilion); } .down { color: var(--green); } .flat { color: var(--gray); }
-  figure { margin: 0 0 20px; }
-  figcaption { font-size: 12.5px; color: var(--ink2); margin-top: 7px; }
-  svg { display: block; width: 100%; height: auto; overflow: visible; }
-  .axis text { font-size: 10.5px; fill: var(--ink2); }
-  .axis line, .axis path { stroke: var(--grid); }
-  .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; margin: 2px 0 8px; }
+
+  figure { margin: 0 0 20px; position: relative; }
+  figcaption { font-size: 12.5px; color: var(--ink2); margin-top: 7px; max-width: 86ch; }
+  svg { display: block; width: 100%; height: auto; overflow: hidden; }
+  .axis text { font-size: 10.5px; fill: var(--ink2); font-variant-numeric: tabular-nums; }
+  .axis line { stroke: var(--grid); }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; margin: 2px 0 8px; color: var(--ink2); }
   .legend span { display: inline-flex; align-items: center; gap: 6px; }
-  .swatch { width: 13px; height: 3px; border-radius: 2px; display: inline-block; }
-  table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
+  .swatch { width: 14px; height: 3px; border-radius: 2px; display: inline-block; }
+
+  /* The crosshair readout. It enhances and never gates: every value in it is also in a table. */
+  .readout {
+    position: absolute; pointer-events: none; opacity: 0; transition: opacity .08s;
+    background: var(--paper); border: 1px solid var(--edge); border-radius: 8px;
+    box-shadow: var(--shadow); padding: 8px 10px; font-size: 12px; min-width: 128px; z-index: 5;
+  }
+  .readout .when { color: var(--ink2); font-size: 11.5px; margin-bottom: 5px; }
+  .readout .row { display: flex; align-items: center; gap: 7px; margin-top: 3px; }
+  .readout .row i { width: 13px; height: 3px; border-radius: 2px; flex: none; }
+  .readout .row b { font-weight: 650; font-variant-numeric: tabular-nums; }
+  .readout .row span { color: var(--ink2); }
+
+  table { border-collapse: collapse; width: 100%; font-size: 12.5px; font-variant-numeric: tabular-nums; }
   th, td { text-align: right; padding: 5px 8px; border-bottom: 1px solid var(--edge); }
   th:first-child, td:first-child { text-align: left; }
   th { font-weight: 600; color: var(--ink2); }
+  tr.highlight td { background: var(--panel); }
+  .scroll { overflow-x: auto; }
   .btn {
     font: inherit; font-size: 12.5px; padding: 5px 11px; border-radius: 7px;
     border: 1px solid var(--edge); background: var(--paper); color: var(--ink); cursor: pointer;
   }
   .btn:hover { border-color: var(--blue); color: var(--blue); }
   .note { font-size: 12.5px; color: var(--ink2); background: var(--panel);
-          border-left: 3px solid var(--orange); border-radius: 0 8px 8px 0; padding: 10px 14px; margin: 18px 0; }
+          border-left: 3px solid var(--orange); border-radius: 0 8px 8px 0; padding: 10px 14px; margin: 18px 0;
+          max-width: 90ch; }
+  .lead { font-size: 13.5px; color: var(--ink2); margin: 0 0 16px; max-width: 86ch; }
+  .lead b { color: var(--ink); font-weight: 650; }
   details.guide { background: var(--panel); border: 1px solid var(--edge); border-radius: 10px;
                   padding: 10px 16px; margin-bottom: 18px; }
   details.guide summary { cursor: pointer; font-weight: 600; font-size: 14px; }
@@ -84,7 +123,7 @@
   .guide-body p { margin: 10px 0; }
   .guide-body strong { color: var(--ink); }
   .guide-body .caveat { border-left: 3px solid var(--orange); padding-left: 12px; }
-  .tabs { display: flex; gap: 6px; margin-bottom: 14px; flex-wrap: wrap; }
+  .tabs { display: flex; gap: 6px; margin-bottom: 16px; flex-wrap: wrap; }
   .tab { font: inherit; font-size: 13px; padding: 6px 13px; border-radius: 999px; cursor: pointer;
          border: 1px solid var(--edge); background: var(--paper); color: var(--ink2); }
   .tab[aria-selected="true"] { background: var(--blue); border-color: var(--blue); color: #fff; font-weight: 600; }
@@ -110,16 +149,16 @@
         it reproduces what happened, and it can then be asked what would have happened instead.
       </p>
       <p>
-        <strong>What if</strong> is the part to start with. Each slider changes one thing: how
-        easily the virus spread, when the response reached the field, how strong it was, and how
-        warm the season was. The curve and the four numbers above it follow. Every combination
-        was computed in advance by running the model, so what you see is the model's answer and
-        not a guess drawn between two points.
+        Every chart answers to the pointer. Move across one and a readout follows, giving the
+        value of each line at that date or week, so a number can be taken off the page without
+        reading it off an axis.
       </p>
       <p>
-        <strong>The season as it was</strong> shows the fit against the cases that were actually
-        reported, which is how to judge whether the model deserves to be believed on the other
-        tabs. <strong>The seasons ahead</strong> asks what the next years could bring.
+        <strong>What if</strong> is the part to start with: each slider changes one thing and the
+        curve follows. <strong>The season as it was</strong> shows the fit against the cases that
+        were actually reported, which is how to judge whether the model deserves to be believed
+        on the other tabs. <strong>The seasons ahead</strong> asks what the next years could
+        bring under a climate, an importation level and a response you choose.
         <strong>Can it be forecast?</strong> is a different question again: whether week-to-week
         prediction works here at all. <strong>Temperature</strong> shows the curve the whole
         model rests on.
@@ -143,6 +182,7 @@
 
   <!-- ---------------------------------------------------------------- what if -->
   <section id="view-whatif">
+    <p class="lead" id="lead-whatif"></p>
     <div class="grid2">
       <div class="panel">
         <h2>Move one thing at a time</h2>
@@ -186,7 +226,9 @@
             <span><i class="swatch" style="background:var(--gray)"></i>the season as fitted</span>
             <span><i class="swatch" style="background:var(--blue)"></i>with your settings</span>
           </div>
-          <svg id="chart-whatif" viewBox="0 0 720 300" role="img" aria-label="Weekly cases under the chosen settings"></svg>
+          <svg id="chart-whatif" viewBox="0 0 720 300" role="img"
+               aria-label="Weekly cases under the chosen settings"></svg>
+          <div class="readout" id="read-whatif"></div>
           <figcaption id="cap-whatif"></figcaption>
         </figure>
         <div class="note" id="insight"></div>
@@ -196,20 +238,31 @@
 
   <!-- ---------------------------------------------------------------- the season -->
   <section id="view-season" hidden>
+    <p class="lead" id="lead-season"></p>
+    <div class="kpis" id="kpis-season"></div>
     <figure>
       <div class="legend">
         <span><i class="swatch" style="background:var(--ink)"></i>reported</span>
         <span><i class="swatch" style="background:var(--blue)"></i>expected, with 95% interval</span>
       </div>
       <svg id="chart-fit" viewBox="0 0 720 280" role="img" aria-label="Observed and expected reports"></svg>
+      <div class="readout" id="read-fit"></div>
       <figcaption>Every report the model was fitted to, against what it expected. A model that
         misses the observed points here cannot be trusted on anything else in this dashboard.</figcaption>
     </figure>
     <figure>
-      <svg id="chart-rt" viewBox="0 0 720 240" role="img" aria-label="Type reproduction number over the season"></svg>
+      <div class="legend">
+        <span><i class="swatch" style="background:var(--green)"></i>R<sub>T</sub>(t), with 95% interval</span>
+        <span><i class="swatch" style="background:var(--ink2)"></i>the threshold of one</span>
+      </div>
+      <svg id="chart-rt" viewBox="0 0 720 250" role="img"
+           aria-label="Type reproduction number over the season"></svg>
+      <div class="readout" id="read-rt"></div>
       <figcaption>The type reproduction number R<sub>T</sub>(t): how many human infections follow
         one infection, through a whole mosquito generation, at that day's temperature and control.
-        Above the dashed line the epidemic grows, below it the epidemic dies out.</figcaption>
+        Above one the epidemic grows. The date it crosses is when the season turned, and it is the
+        one date worth arguing about, because everything a response does is an attempt to move
+        it earlier.</figcaption>
     </figure>
     <div id="counterfactuals"></div>
   </section>
@@ -226,8 +279,12 @@
 
   <!-- ---------------------------------------------------------------- thermal -->
   <section id="view-thermal" hidden>
+    <p class="lead" id="lead-thermal"></p>
+    <div class="kpis" id="kpis-thermal"></div>
     <figure>
-      <svg id="chart-thermal" viewBox="0 0 720 300" role="img" aria-label="Transmission potential against temperature"></svg>
+      <svg id="chart-thermal" viewBox="0 0 720 300" role="img"
+           aria-label="Transmission potential against temperature"></svg>
+      <div class="readout" id="read-thermal"></div>
       <figcaption id="cap-thermal"></figcaption>
     </figure>
     <div class="note">
@@ -237,6 +294,7 @@
       of it was fitted to the case data. That is the point: the shape of the season is predicted
       before any case is seen, and the fit only decides how high the curve sits.
     </div>
+    <div id="thermal-table"></div>
   </section>
 
   <footer>
@@ -253,6 +311,7 @@
 const DATA = JSON.parse(document.getElementById("arbofit-data").textContent);
 const AX = DATA.grid.axes;
 const NW = DATA.grid.n_weeks;
+const SERIES = ["--blue", "--vermilion", "--green", "--orange", "--purple", "--sky"].map(v => `var(${v})`);
 
 /* ---------------------------------------------------------------- small SVG helpers.
    Charts are drawn by hand rather than with a library: the page has to open from a file on a
@@ -275,19 +334,18 @@ function nice(max) {
   for (const m of [1, 1.5, 2, 2.5, 3, 4, 5, 7.5, 10]) if (m * p >= max) return m * p;
   return 10 * p;
 }
-function axes(svg, x, y, xmax, ymax, pad, xlabel, ylabel, xticks) {
+function axes(svg, x, y, ymax, pad, xlabel, ylabel, xticks) {
   const g = el("g", { class: "axis" }, svg);
   const w = svg.viewBox.baseVal.width, h = svg.viewBox.baseVal.height;
-  const ticks = 5;
-  for (let i = 0; i <= ticks; i++) {
-    const v = ymax * i / ticks, yy = y(v);
+  for (let i = 0; i <= 5; i++) {
+    const v = ymax * i / 5, yy = y(v);
     el("line", { x1: pad.l, x2: w - pad.r, y1: yy, y2: yy, stroke: "var(--grid)" }, g);
     const t = el("text", { x: pad.l - 7, y: yy + 3.5, "text-anchor": "end" }, g);
-    t.textContent = v >= 1000 ? (v / 1000) + "k" : (Math.round(v * 100) / 100);
+    t.textContent = v >= 1000 ? (v / 1000) + "k" : String(Math.round(v * 100) / 100);
   }
   (xticks || []).forEach(([v, label]) => {
     const xx = x(v);
-    el("line", { x1: xx, x2: xx, y1: h - pad.b, y2: h - pad.b + 4, stroke: "var(--gray)" }, g);
+    el("line", { x1: xx, x2: xx, y1: h - pad.b, y2: h - pad.b + 4, stroke: "var(--grid)" }, g);
     const t = el("text", { x: xx, y: h - pad.b + 16, "text-anchor": "middle" }, g);
     t.textContent = label;
   });
@@ -296,22 +354,87 @@ function axes(svg, x, y, xmax, ymax, pad, xlabel, ylabel, xticks) {
     t.textContent = xlabel;
   }
   if (ylabel) {
-    const t = el("text", { x: 12, y: (pad.t + h - pad.b) / 2, "text-anchor": "middle",
-                           transform: `rotate(-90 12 ${(pad.t + h - pad.b) / 2})` }, g);
+    const mid = (pad.t + h - pad.b) / 2;
+    const t = el("text", { x: 12, y: mid, "text-anchor": "middle", transform: `rotate(-90 12 ${mid})` }, g);
     t.textContent = ylabel;
   }
+  return g;
 }
 function path(svg, xs, ys, x, y, colour, width, dash) {
   let d = "";
   for (let i = 0; i < xs.length; i++) d += (i ? "L" : "M") + x(xs[i]).toFixed(2) + " " + y(ys[i]).toFixed(2);
   return el("path", { d, fill: "none", stroke: colour, "stroke-width": width || 2,
-                      "stroke-linejoin": "round", "stroke-dasharray": dash || "none" }, svg);
+                      "stroke-linejoin": "round", "stroke-linecap": "round",
+                      "stroke-dasharray": dash || "none" }, svg);
 }
 function band(svg, xs, lo, hi, x, y, colour, alpha) {
   let d = "";
   for (let i = 0; i < xs.length; i++) d += (i ? "L" : "M") + x(xs[i]).toFixed(2) + " " + y(hi[i]).toFixed(2);
   for (let i = xs.length - 1; i >= 0; i--) d += "L" + x(xs[i]).toFixed(2) + " " + y(lo[i]).toFixed(2);
   return el("path", { d: d + "Z", fill: colour, opacity: alpha || 0.16, stroke: "none" }, svg);
+}
+function fmt(n, digits) {
+  return Number(n).toLocaleString(undefined, {
+    minimumFractionDigits: digits || 0, maximumFractionDigits: digits || 0,
+  });
+}
+
+/* ---------------------------------------------------------------- the hover layer.
+   One crosshair per chart. The pointer picks the nearest X and the readout lists every series
+   there, so nobody has to land on a 2px line to get a number. Everything it shows is also in a
+   table or a direct label; it saves a trip, it does not hold the only copy. */
+function hover(svg, readout, cfg) {
+  const { xs, series, x, y, pad, label } = cfg;
+  const w = svg.viewBox.baseVal.width, h = svg.viewBox.baseVal.height;
+  const line = el("line", { y1: pad.t, y2: h - pad.b, stroke: "var(--ink2)", "stroke-width": 1,
+                            opacity: 0 }, svg);
+  const dots = series.map(s => el("circle", { r: 3.6, fill: s.colour, stroke: "var(--paper)",
+                                              "stroke-width": 2, opacity: 0 }, svg));
+  const hit = el("rect", { x: pad.l, y: pad.t, width: Math.max(w - pad.r - pad.l, 1),
+                           height: Math.max(h - pad.b - pad.t, 1), fill: "transparent" }, svg);
+
+  function show(event) {
+    const box = svg.getBoundingClientRect();
+    const vx = (event.clientX - box.left) / box.width * w;
+    let best = 0, bestD = Infinity;
+    xs.forEach((v, i) => { const d = Math.abs(x(v) - vx); if (d < bestD) { bestD = d; best = i; } });
+    const px = x(xs[best]);
+    line.setAttribute("x1", px); line.setAttribute("x2", px); line.setAttribute("opacity", 0.45);
+    readout.replaceChildren();
+    const when = document.createElement("div");
+    when.className = "when";
+    when.textContent = label(xs[best], best);
+    readout.appendChild(when);
+    series.forEach((s, k) => {
+      const v = s.values[best];
+      if (v === null || v === undefined || Number.isNaN(v)) { dots[k].setAttribute("opacity", 0); return; }
+      dots[k].setAttribute("cx", px);
+      dots[k].setAttribute("cy", y(v));
+      dots[k].setAttribute("opacity", 1);
+      const row = document.createElement("div");
+      row.className = "row";
+      const key = document.createElement("i");
+      key.style.background = s.colour;
+      const value = document.createElement("b");
+      value.textContent = s.format ? s.format(v) : fmt(v, 1);
+      const name = document.createElement("span");
+      name.textContent = s.name;
+      row.append(key, value, name);
+      readout.appendChild(row);
+    });
+    const left = box.width * px / w;
+    readout.style.left = Math.min(Math.max(left + 14, 0), Math.max(box.width - 190, 0)) + "px";
+    readout.style.top = "10px";
+    readout.style.opacity = 1;
+  }
+  function hide() {
+    readout.style.opacity = 0;
+    line.setAttribute("opacity", 0);
+    dots.forEach(d => d.setAttribute("opacity", 0));
+  }
+  hit.addEventListener("pointermove", show);
+  hit.addEventListener("pointerleave", hide);
+  svg.addEventListener("pointerleave", hide);
 }
 
 /* ---------------------------------------------------------------- the grid lookup.
@@ -336,12 +459,23 @@ function current() {
     iStrength: +sliders.strength.value, iTemp: +sliders.temp.value,
   };
 }
-function fmt(n, digits) {
-  return n.toLocaleString(undefined, { minimumFractionDigits: digits || 0, maximumFractionDigits: digits || 0 });
-}
-function weekLabel(w) { return "wk " + (w + 1); }
+function weekLabel(w) { return "week " + (w + 1); }
 
-/* ---------------------------------------------------------------- what-if view */
+let OBS_WEEKLY = null;
+function observedWeekly() {
+  if (OBS_WEEKLY) return OBS_WEEKLY;
+  const start = new Date(DATA.study.season[0] + "T00:00:00Z");
+  const out = new Array(NW).fill(0);
+  DATA.fitted.report_dates.forEach((d, i) => {
+    const day = Math.round((new Date(d + "T00:00:00Z") - start) / 86400000);
+    const wk = Math.min(Math.max(Math.floor(day / 7), 0), NW - 1);
+    out[wk] += DATA.fitted.observed[i];
+  });
+  OBS_WEEKLY = out;
+  return out;
+}
+
+/* ---------------------------------------------------------------- what if */
 function drawWhatIf() {
   const c = current();
   const idx = cellIndex(c.iTemp, c.iTrans, c.iTiming, c.iStrength);
@@ -373,43 +507,41 @@ function drawWhatIf() {
 
   const svg = document.getElementById("chart-whatif");
   clear(svg);
-  const pad = { l: 46, r: 14, t: 12, b: 34 };
-  const w = 720, h = 300;
+  const pad = { l: 48, r: 16, t: 12, b: 36 }, w = 720, h = 300;
   const weeks = Array.from({ length: NW }, (_, i) => i);
-  const ymax = nice(Math.max(...curve, ...baseCurve, ...observedWeekly()) * 1.1);
+  const obs = observedWeekly();
+  const ymax = nice(Math.max(...curve, ...baseCurve, ...obs) * 1.1);
   const x = scale(0, NW - 1, pad.l, w - pad.r), y = scale(0, ymax, h - pad.b, pad.t);
   const xticks = [];
   for (let i = 0; i < NW; i += 4) xticks.push([i, "wk " + (i + 1)]);
-  axes(svg, x, y, NW, ymax, pad, "Week of the season", "Reported cases per week", xticks);
+  axes(svg, x, y, ymax, pad, "Week of the season", "Reported cases per week", xticks);
 
-  const obs = observedWeekly();
   obs.forEach((v, i) => {
-    if (v > 0) el("circle", { cx: x(i), cy: y(v), r: 2.6, fill: "var(--ink)" }, svg);
+    if (v > 0) el("circle", { cx: x(i), cy: y(v), r: 2.8, fill: "var(--ink)" }, svg);
   });
   path(svg, weeks, baseCurve, x, y, "var(--gray)", 1.6, "4 3");
   path(svg, weeks, curve, x, y, "var(--blue)", 2.4);
+  hover(svg, document.getElementById("read-whatif"), {
+    xs: weeks, x, y, pad,
+    label: (v, i) => "Week " + (i + 1) + " of the season",
+    series: [
+      { name: "reported", colour: "var(--ink)", values: obs, format: v => fmt(v) },
+      { name: "as fitted", colour: "var(--gray)", values: baseCurve },
+      { name: "your settings", colour: "var(--blue)", values: curve },
+    ],
+  });
 
   document.getElementById("cap-whatif").textContent =
     "Dashed grey is the season at the fitted values and blue is the same model with the settings on"
     + " the left. Points are the cases that were actually reported. All three are reports per week,"
     + " so the model has been pushed through the reporting delay to sit on the same clock as the"
     + " points: the curve shows when cases appear in a report, not when people fell ill.";
-  document.getElementById("insight").innerHTML = insight(c, cell, base);
+  document.getElementById("insight").textContent = insight(c, cell, base);
+  document.getElementById("lead-whatif").innerHTML =
+    "The season as fitted produced <b>" + fmt(base.total) + "</b> reported cases. Move a slider and"
+    + " the model runs again: this is the panel for asking what a different response, a different"
+    + " year or a different level of transmission would have cost or saved.";
   if (location.hash.slice(1) !== state()) history.replaceState(null, "", "#" + state());
-}
-
-let OBS_WEEKLY = null;
-function observedWeekly() {
-  if (OBS_WEEKLY) return OBS_WEEKLY;
-  const start = new Date(DATA.study.season[0] + "T00:00:00Z");
-  const out = new Array(NW).fill(0);
-  DATA.fitted.report_dates.forEach((d, i) => {
-    const day = Math.round((new Date(d + "T00:00:00Z") - start) / 86400000);
-    const wk = Math.min(Math.max(Math.floor(day / 7), 0), NW - 1);
-    out[wk] += DATA.fitted.observed[i];
-  });
-  OBS_WEEKLY = out;
-  return out;
 }
 
 /* One sentence that says what the current setting is worth, in the units a decision is made in. */
@@ -426,8 +558,7 @@ function insight(c, cell, base) {
   const noControl = DATA.grid.cells[cellIndex(c.iTemp, c.iTrans, c.iTiming, AX.strength.indexOf(0))];
   if (noControl && noControl.total > cell.total) {
     parts.push("Without any vector control the same season reaches " + fmt(noControl.total)
-      + " cases, so the response as modelled is worth "
-      + fmt(noControl.total - cell.total) + " of them.");
+      + " cases, so the response as modelled is worth " + fmt(noControl.total - cell.total) + " of them.");
   }
   if (base.total > 0 && cell.total / base.total > 3) {
     parts.push("This is more than three times the season that happened: treat the number as a"
@@ -437,206 +568,531 @@ function insight(c, cell, base) {
 }
 
 /* ---------------------------------------------------------------- the fitted season */
+function kpi(label, value, detail, cls) {
+  const d = document.createElement("div");
+  d.className = "kpi";
+  const l = document.createElement("div"); l.className = "l"; l.textContent = label;
+  const n = document.createElement("div"); n.className = "n"; n.textContent = value;
+  const s = document.createElement("div"); s.className = "d " + (cls || ""); s.textContent = detail || "";
+  d.append(l, n, s);
+  return d;
+}
+
 function drawSeason() {
   const f = DATA.fitted;
+  const s = DATA.summary || {};
+  const host = document.getElementById("kpis-season");
+  host.replaceChildren();
+  const rtPeak = Math.max(...f.rt[1]);
+  host.appendChild(kpi("Peak R_T", rtPeak.toFixed(2), "infections per infection at the peak"));
+  if (s.rt_below_one) {
+    host.appendChild(kpi("R_T fell below one", s.rt_below_one.median,
+      s.rt_below_one.ci95 ? s.rt_below_one.ci95[0] + " to " + s.rt_below_one.ci95[1] : ""));
+  }
+  if (s.infections) {
+    host.appendChild(kpi("Infections", fmt(s.infections[1]),
+      fmt(s.infections[0]) + " to " + fmt(s.infections[2])));
+  }
+  if (s.attack_rate_pct) {
+    host.appendChild(kpi("Attack rate", s.attack_rate_pct[1].toFixed(2) + "%", "of the population"));
+  }
+  const reported = DATA.study.reported_total;
+  document.getElementById("lead-season").innerHTML =
+    "<b>" + fmt(reported) + "</b> cases were reported. The model reconstructs what surveillance"
+    + " could not see: the infections behind them, the reproduction number week by week, and the"
+    + " date transmission turned. Judge the fit in the first chart before using anything else.";
+
+  // ---- the fit
   const svg = document.getElementById("chart-fit");
   clear(svg);
-  const pad = { l: 48, r: 14, t: 12, b: 34 }, w = 720, h = 280;
+  const pad = { l: 52, r: 16, t: 12, b: 36 }, w = 720, h = 280;
   const n = f.observed.length;
   const ymax = nice(Math.max(...f.expected[2], ...f.observed) * 1.05);
   const x = scale(0, n - 1, pad.l, w - pad.r), y = scale(0, ymax, h - pad.b, pad.t);
   const idx = Array.from({ length: n }, (_, i) => i);
-  const xticks = idx.filter(i => i % Math.ceil(n / 6) === 0).map(i => [i, f.report_dates[i].slice(5)]);
-  axes(svg, x, y, n, ymax, pad, "Report date", "Cases per report", xticks);
+  const step = Math.max(1, Math.ceil(n / 6));
+  axes(svg, x, y, ymax, pad, "Report date", "Cases per report",
+       idx.filter(i => i % step === 0).map(i => [i, f.report_dates[i].slice(5)]));
   band(svg, idx, f.expected[0], f.expected[2], x, y, "var(--blue)", 0.18);
   path(svg, idx, f.expected[1], x, y, "var(--blue)", 2.2);
   f.observed.forEach((v, i) => el("circle", { cx: x(i), cy: y(v), r: 3, fill: "var(--ink)" }, svg));
+  hover(svg, document.getElementById("read-fit"), {
+    xs: idx, x, y, pad,
+    label: (v, i) => f.report_dates[i],
+    series: [
+      { name: "reported", colour: "var(--ink)", values: f.observed, format: v => fmt(v) },
+      { name: "expected", colour: "var(--blue)", values: f.expected[1] },
+      { name: "upper 97.5%", colour: "var(--gray)", values: f.expected[2] },
+    ],
+  });
 
+  // ---- the reproduction number
   const svg2 = document.getElementById("chart-rt");
   clear(svg2);
-  const h2 = 240, pad2 = { l: 48, r: 14, t: 12, b: 34 };
+  const h2 = 250, pad2 = { l: 52, r: 16, t: 12, b: 36 };
   const m = f.rt[1].length;
   const ymax2 = nice(Math.max(...f.rt[2]) * 1.05);
   const x2 = scale(0, m - 1, pad2.l, 720 - pad2.r), y2 = scale(0, ymax2, h2 - pad2.b, pad2.t);
   const di = Array.from({ length: m }, (_, i) => i);
-  const ticks2 = [];
-  for (let i = 0; i < m; i += Math.ceil(m / 6)) ticks2.push([i, f.dates[i].slice(5)]);
-  axes(svg2, x2, y2, m, ymax2, pad2, "Date", "R_T(t)", ticks2);
+  const step2 = Math.max(1, Math.ceil(m / 6));
+  axes(svg2, x2, y2, ymax2, pad2, "Date", "R_T(t)",
+       di.filter(i => i % step2 === 0).map(i => [i, f.dates[i].slice(5)]));
+  // The crossing of one, marked where the median passes it: the date the season turned.
+  const crossing = f.rt[1].findIndex((v, i) => i > 0 && f.rt[1][i - 1] >= 1 && v < 1);
+  if (crossing > 0) {
+    el("line", { x1: x2(crossing), x2: x2(crossing), y1: pad2.t, y2: h2 - pad2.b,
+                 stroke: "var(--vermilion)", "stroke-width": 1.2 }, svg2);
+    const t = el("text", { x: x2(crossing) + 6, y: pad2.t + 12, "font-size": 11,
+                           fill: "var(--vermilion)" }, svg2);
+    t.textContent = "R_T < 1 from " + f.dates[crossing];
+  }
   band(svg2, di, f.rt[0], f.rt[2], x2, y2, "var(--green)", 0.18);
   path(svg2, di, f.rt[1], x2, y2, "var(--green)", 2.2);
-  el("line", { x1: pad2.l, x2: 720 - pad2.r, y1: y2(1), y2: y2(1),
-               stroke: "var(--ink2)", "stroke-width": 1, "stroke-dasharray": "4 3" }, svg2);
+  el("line", { x1: pad2.l, x2: 720 - pad2.r, y1: y2(1), y2: y2(1), stroke: "var(--ink2)",
+               "stroke-width": 1, "stroke-dasharray": "4 3" }, svg2);
+  hover(svg2, document.getElementById("read-rt"), {
+    xs: di, x: x2, y: y2, pad: pad2,
+    label: (v, i) => f.dates[i],
+    series: [
+      { name: "R_T median", colour: "var(--green)", values: f.rt[1], format: v => v.toFixed(2) },
+      { name: "95% lower", colour: "var(--gray)", values: f.rt[0], format: v => v.toFixed(2) },
+      { name: "95% upper", colour: "var(--gray)", values: f.rt[2], format: v => v.toFixed(2) },
+    ],
+  });
 
-  const host = document.getElementById("counterfactuals");
-  if (!DATA.scenarios || !DATA.scenarios.interventions) { host.innerHTML = ""; return; }
+  // ---- the counterfactuals
+  const cf = document.getElementById("counterfactuals");
+  cf.replaceChildren();
+  if (!DATA.scenarios || !DATA.scenarios.interventions) return;
   const rows = DATA.scenarios.interventions.slice(1);
-  host.innerHTML = "<h2>What would have changed the season</h2><table><thead><tr>"
-    + "<th>Counterfactual</th><th>Reported cases</th><th>Change</th><th>95% interval</th>"
-    + "</tr></thead><tbody>"
-    + rows.map(r => {
-        const q = r.change_pct, cls = q[1] > 0 ? "up" : q[1] < 0 ? "down" : "flat";
-        return `<tr><td>${r.scenario}</td><td>${fmt(r.reported[1])}</td>`
-             + `<td class="${cls}">${q[1] > 0 ? "+" : ""}${q[1].toFixed(1)}%</td>`
-             + `<td>${q[0].toFixed(1)} to ${q[2].toFixed(1)}%</td></tr>`;
-      }).join("")
-    + "</tbody></table><p class='sub' style='margin-top:8px'>Each row is the whole posterior re-run"
-    + " with one thing changed, so the interval carries the uncertainty the sliders cannot show.</p>";
+  const title = document.createElement("h2");
+  title.textContent = "What would have changed the season";
+  const wrap = document.createElement("div");
+  wrap.className = "scroll";
+  const table = document.createElement("table");
+  table.innerHTML = "<thead><tr><th>Counterfactual</th><th>Reported cases</th><th>Change</th>"
+    + "<th>95% interval</th></tr></thead>";
+  const body = document.createElement("tbody");
+  rows.forEach(r => {
+    const q = r.change_pct;
+    const tr = document.createElement("tr");
+    const cls = q[1] > 0 ? "up" : q[1] < 0 ? "down" : "flat";
+    const cells = [r.scenario, fmt(r.reported[1]),
+                   (q[1] > 0 ? "+" : "") + q[1].toFixed(1) + "%",
+                   q[0].toFixed(1) + " to " + q[2].toFixed(1) + "%"];
+    cells.forEach((text, i) => {
+      const td = document.createElement("td");
+      td.textContent = text;
+      if (i === 2) td.className = cls;
+      tr.appendChild(td);
+    });
+    body.appendChild(tr);
+  });
+  table.appendChild(body);
+  wrap.appendChild(table);
+  const note = document.createElement("p");
+  note.className = "sub";
+  note.style.marginTop = "8px";
+  note.textContent = "Each row is the whole posterior re-run with one thing changed, so the"
+    + " interval carries the uncertainty the sliders cannot show. A row whose interval crosses"
+    + " zero has not been shown to do anything.";
+  cf.append(title, wrap, note);
 }
 
 /* ---------------------------------------------------------------- the seasons ahead */
 function drawAhead() {
   const host = document.getElementById("ahead-body");
+  host.replaceChildren();
   if (!DATA.projections) {
-    host.innerHTML = "<div class='note'>No projections in this bundle. Run "
-      + "<code>arbofit project your_study.yaml</code> and build the dashboard again.</div>";
+    const note = document.createElement("div");
+    note.className = "note";
+    note.textContent = "No projections in this bundle. Run 'arbofit project your_study.yaml' and"
+      + " build the dashboard again.";
+    host.appendChild(note);
     return;
   }
   const p = DATA.projections;
-  host.innerHTML = "<figure><svg id='chart-window' viewBox='0 0 720 280'></svg>"
-    + "<figcaption>One infectious traveller arrives in that week of the year and nothing else is"
-    + " imported. The line is how often that single introduction grows into at least 25 local"
-    + " infections, over the posterior. Outside the window, introductions die out on their own.</figcaption></figure>";
-  const svg = document.getElementById("chart-window");
-  const rows = p.window_of_vulnerability;
-  const pad = { l: 46, r: 14, t: 12, b: 34 }, w = 720, h = 280;
-  const ymax = nice(Math.max(...rows.map(r => r.p_ge25_pct)) * 1.15);
-  const x = scale(1, 52, pad.l, w - pad.r), y = scale(0, ymax, h - pad.b, pad.t);
-  const xticks = [[1, "Jan"], [9, "Mar"], [18, "May"], [27, "Jul"], [36, "Sep"], [44, "Nov"], [52, "Dec"]];
-  axes(svg, x, y, 52, ymax, pad, "Week an introduction arrives", "P(at least 25 local infections) (%)", xticks);
-  path(svg, rows.map(r => r.week), rows.map(r => r.p_ge25_pct), x, y, "var(--vermilion)", 2.4);
-  if (p.weeks_above_10_pct && p.weeks_above_10_pct.length === 2) {
-    const [a, b] = p.weeks_above_10_pct;
-    el("rect", { x: x(a), y: pad.t, width: x(b) - x(a), height: h - pad.b - pad.t,
-                 fill: "var(--vermilion)", opacity: 0.08 }, svg);
+  const lead = document.createElement("p");
+  lead.className = "lead";
+  lead.innerHTML = "Next season has not happened, so the only honest answer is a probability."
+    + " These come from simulating the season thousands of times over the fitted posterior,"
+    + " under conditions you choose below.";
+  host.appendChild(lead);
+
+  // ---- the scenario picker, one row above everything it scopes
+  const rows = p.next_season || [];
+  if (rows.length) {
+    const climates = [...new Set(rows.map(r => r.climate))];
+    const imports = [...new Set(rows.map(r => r.imports))];
+    const policies = [...new Set(rows.map(r => r.policy))];
+    const bar = document.createElement("div");
+    bar.className = "filters";
+    const mk = (id, label, options, preferred) => {
+      const f = document.createElement("div");
+      f.className = "f";
+      const l = document.createElement("label");
+      l.setAttribute("for", id);
+      l.textContent = label;
+      const sel = document.createElement("select");
+      sel.id = id;
+      options.forEach(o => {
+        const opt = document.createElement("option");
+        opt.value = o;
+        opt.textContent = String(o).replace(/_/g, " ");
+        sel.appendChild(opt);
+      });
+      if (preferred && options.includes(preferred)) sel.value = preferred;
+      f.append(l, sel);
+      bar.appendChild(f);
+      return sel;
+    };
+    const selClimate = mk("f-climate", "Climate", climates, climates.find(c => /warm/i.test(c)));
+    const selImports = mk("f-imports", "Importation", imports, "x1");
+    const selPolicy = mk("f-policy", "Response", policies, policies.find(c => /observed|2026/.test(c)));
+    host.appendChild(bar);
+
+    const kpis = document.createElement("div");
+    kpis.className = "kpis";
+    host.appendChild(kpis);
+
+    const update = () => {
+      const row = rows.find(r => r.climate === selClimate.value && r.imports === selImports.value
+                                 && r.policy === selPolicy.value)
+        || rows.find(r => r.climate === selClimate.value && r.imports === selImports.value);
+      kpis.replaceChildren();
+      if (!row) {
+        kpis.appendChild(kpi("Not simulated", "—", "this combination is not in the grid"));
+        return;
+      }
+      const big = Object.keys(row).filter(k => /^p_ge\d+_pct$/.test(k))
+        .sort((a, b) => parseInt(a.match(/\d+/)[0]) - parseInt(b.match(/\d+/)[0]));
+      big.slice(0, 3).forEach(k => {
+        const n = k.match(/\d+/)[0];
+        kpis.appendChild(kpi("P(at least " + n + " cases)", row[k].toFixed(1) + "%",
+          "in one season under these conditions",
+          row[k] >= 25 ? "up" : row[k] <= 5 ? "down" : "flat"));
+      });
+      kpis.appendChild(kpi("Median season", fmt(row.reported_median),
+        "95th percentile " + fmt(row.reported_p95) + " reported cases"));
+    };
+    [selClimate, selImports, selPolicy].forEach(s => s.addEventListener("change", update));
+    update();
   }
 
-  if (p.next_season) {
-    const byPolicy = p.next_season.filter(r => r.imports === "x1");
-    host.innerHTML += "<h2>One season ahead</h2><table><thead><tr><th>Climate</th><th>Response</th>"
-      + "<th>P(10+ cases)</th><th>P(50+ cases)</th><th>Median reported</th></tr></thead><tbody>"
-      + byPolicy.map(r => `<tr><td>${r.climate}</td><td>${r.policy.replace(/_/g, " ")}</td>`
-          + `<td>${r.p_ge10_pct}%</td><td>${r.p_ge50_pct}%</td><td>${fmt(r.reported_median)}</td></tr>`).join("")
-      + "</tbody></table>";
+  // ---- the window of vulnerability
+  const fig = document.createElement("figure");
+  fig.innerHTML = "<svg id='chart-window' viewBox='0 0 720 290' role='img'"
+    + " aria-label='Probability that one introduction establishes, by week of arrival'></svg>"
+    + "<div class='readout' id='read-window'></div>"
+    + "<figcaption>One infectious traveller arrives in that week of the year and nothing else is"
+    + " imported. The line is how often that single introduction grows into at least 25 local"
+    + " infections. Outside the shaded window, introductions mostly die out on their own, which is"
+    + " the part of the year when an imported case needs watching rather than acting on.</figcaption>";
+  const title = document.createElement("h2");
+  title.textContent = "When an introduction can start something";
+  host.append(title, fig);
+
+  const wov = p.window_of_vulnerability || [];
+  if (wov.length) {
+    const svg = document.getElementById("chart-window");
+    const pad = { l: 50, r: 16, t: 12, b: 36 }, w = 720, h = 290;
+    const ymax = nice(Math.max(...wov.map(r => r.p_ge25_pct)) * 1.15);
+    const x = scale(1, 52, pad.l, w - pad.r), y = scale(0, ymax, h - pad.b, pad.t);
+    const xticks = [[1, "Jan"], [9, "Mar"], [18, "May"], [27, "Jul"], [36, "Sep"], [44, "Nov"], [52, "Dec"]];
+    if (p.weeks_above_10_pct && p.weeks_above_10_pct.length === 2) {
+      const [a, b] = p.weeks_above_10_pct;
+      el("rect", { x: x(a), y: pad.t, width: x(b) - x(a), height: h - pad.b - pad.t,
+                   fill: "var(--vermilion)", opacity: 0.08 }, svg);
+    }
+    axes(svg, x, y, ymax, pad, "Week an introduction arrives",
+         "P(at least 25 local infections) (%)", xticks);
+    path(svg, wov.map(r => r.week), wov.map(r => r.p_ge25_pct), x, y, "var(--vermilion)", 2.4);
+    hover(svg, document.getElementById("read-window"), {
+      xs: wov.map(r => r.week), x, y, pad,
+      label: v => "Week " + v + " of the year",
+      series: [
+        { name: "at least 25 infections", colour: "var(--vermilion)",
+          values: wov.map(r => r.p_ge25_pct), format: v => v.toFixed(1) + "%" },
+        { name: "any local transmission", colour: "var(--gray)",
+          values: wov.map(r => r.p_any_local_pct), format: v => v.toFixed(1) + "%" },
+      ],
+    });
+    if (p.peak_week) {
+      const summary = document.createElement("div");
+      summary.className = "note";
+      const span = p.weeks_above_10_pct || [];
+      summary.textContent = "The most dangerous week is week " + p.peak_week + ", at "
+        + p.peak_week_probability_pct + "%."
+        + (span.length === 2
+            ? " Between weeks " + span[0] + " and " + span[1] + " a single introduction has at"
+              + " least a one-in-ten chance of establishing, which is the span worth staffing for."
+            : "");
+      host.appendChild(summary);
+    }
   }
+
+  // ---- the years, if they were run
   if (p.accumulating_risk) {
-    const keys = Object.keys(p.accumulating_risk);
-    host.innerHTML += "<h2>Several seasons, one susceptible population</h2><table><thead><tr>"
-      + "<th>Scenario</th><th>P(an outbreak in any year)</th><th>Expected outbreak years</th>"
-      + "</tr></thead><tbody>"
-      + keys.map(k => {
-          const v = p.accumulating_risk[k];
-          return `<tr><td>${k}</td><td>${v.p_any_outbreak_year_pct}%</td>`
-               + `<td>${v.expected_outbreak_years}</td></tr>`;
-        }).join("")
-      + "</tbody></table><p class='sub' style='margin-top:8px'>Immunity carries from one season to"
-      + " the next, so these are not four independent years.</p>";
+    const h2 = document.createElement("h2");
+    h2.textContent = "Several seasons, one susceptible population";
+    const wrap = document.createElement("div");
+    wrap.className = "scroll";
+    const table = document.createElement("table");
+    table.innerHTML = "<thead><tr><th>Scenario</th><th>P(an outbreak in any year)</th>"
+      + "<th>Expected outbreak years</th></tr></thead>";
+    const body = document.createElement("tbody");
+    Object.keys(p.accumulating_risk).forEach(k => {
+      const v = p.accumulating_risk[k];
+      const tr = document.createElement("tr");
+      [k, v.p_any_outbreak_year_pct + "%", String(v.expected_outbreak_years)].forEach(text => {
+        const td = document.createElement("td");
+        td.textContent = text;
+        tr.appendChild(td);
+      });
+      body.appendChild(tr);
+    });
+    table.appendChild(body);
+    wrap.appendChild(table);
+    const note = document.createElement("p");
+    note.className = "sub";
+    note.style.marginTop = "8px";
+    note.textContent = "Immunity carries from one season to the next, so these are not"
+      + " independent years. A place that keeps having small seasons stays susceptible, and its"
+      + " risk accumulates rather than falling.";
+    host.append(h2, wrap, note);
   }
 }
 
 /* ---------------------------------------------------------------- forecasting.
    Rolling-origin backtest: at each origin a model saw only the weeks before it. The table ranks
-   the models and the chart shows how each one holds up as the horizon grows, which is usually
-   where a forecaster that looks good at one week falls apart. */
+   the models and the chart shows how each holds up as the horizon grows, which is usually where
+   a forecaster that looks good at one week falls apart. */
 function drawForecast() {
   const host = document.getElementById("forecast-body");
+  host.replaceChildren();
   if (!DATA.backtest) {
-    host.innerHTML = "<div class='note'>No benchmark in this bundle. Run "
-      + "<code>arbofit backtest your_study.yaml</code> and build the dashboard again.</div>";
+    const note = document.createElement("div");
+    note.className = "note";
+    note.textContent = "No benchmark in this bundle. Run 'arbofit backtest your_study.yaml' and"
+      + " build the dashboard again.";
+    host.appendChild(note);
     return;
   }
   const b = DATA.backtest;
-  const rows = b.scoreboard.slice().sort((x, y) => x.relative_wis - y.relative_wis);
-  // The display names come with the data; a conformalised copy keeps its "+cp" suffix.
   const named = {};
-  (b.scoreboard || []).concat(b.by_horizon || []).forEach(r => { named[r.model] = r.display || r.model; });
-  const name = m => named[m] || m.replace(/_/g, " ");
+  (b.scoreboard || []).concat(b.by_horizon || []).forEach(r => {
+    named[r.model] = r.display || r.model.replace(/_/g, " ");
+  });
+  const name = m => named[m] || String(m).replace(/_/g, " ");
+  const isConformal = m => /\+cp$|\+aci$/.test(m);
 
-  host.innerHTML = "<h2>Which forecaster, if any</h2>"
-    + "<p class='sub'>"
-    + (b.note
-        ? b.note
-        : `${b.weeks} weeks of history, ${b.origins} forecast origins, horizons `
-          + `${b.horizons.join(", ")} weeks.`)
+  const lead = document.createElement("p");
+  lead.className = "lead";
+  lead.textContent = (b.note
+    ? b.note
+    : b.weeks + " weeks of history, " + b.origins + " forecast origins, horizons "
+      + b.horizons.join(", ") + " weeks.")
     + " Every model was fitted at each origin on the weeks before it and scored on the weeks"
-    + " after, so these are the scores each would have earned had it been running at the time."
-    + "</p>"
-    + "<table><thead><tr><th>Model</th><th>Relative WIS</th><th>WIS</th><th>MAE</th>"
-    + "<th>50% coverage</th><th>95% coverage</th></tr></thead><tbody>"
-    + rows.map(r => {
-        const cls = r.relative_wis < 0.98 ? "down" : r.relative_wis > 1.02 ? "up" : "flat";
-        const bad = c => (Math.abs(c.target - c.value) > 0.2 ? " class='up'" : "");
-        return `<tr><td>${name(r.model)}</td>`
-          + `<td class="${cls}">${r.relative_wis.toFixed(2)}</td>`
-          + `<td>${r.mean_wis.toFixed(2)}</td><td>${r.mae.toFixed(2)}</td>`
-          + `<td${bad({ target: 0.5, value: r.cov50 })}>${r.cov50.toFixed(2)}</td>`
-          + `<td${bad({ target: 0.95, value: r.cov95 })}>${r.cov95.toFixed(2)}</td></tr>`;
-      }).join("")
-    + "</tbody></table>"
-    + `<p class="sub" style="margin-top:8px">Relative WIS is each model's weighted interval score `
-    + `divided by ${name(b.reference)}'s, as a geometric mean over the origins and horizons they `
-    + `share: below one is better. The coverage columns say how often the observation fell inside `
-    + `the stated interval, and should read about 0.50 and 0.95. A model with a good score and bad `
-    + `coverage will be confidently wrong at the moment it matters.</p>`
-    + "<figure style='margin-top:22px'><svg id='chart-horizon' viewBox='0 0 720 300'></svg>"
-    + "<figcaption>Skill against the forecast horizon. The dashed line is the reference model. A "
-    + "model only earns its place by staying below it as the horizon grows.</figcaption></figure>";
+    + " after, so these are the scores each would have earned had it been running at the time.";
+  host.appendChild(lead);
 
-  const svg = document.getElementById("chart-horizon");
-  const byModel = {};
-  (b.by_horizon || []).forEach(r => { (byModel[r.model] = byModel[r.model] || []).push(r); });
-  const models = Object.keys(byModel).filter(m => m !== b.reference);
-  if (!models.length) return;
-  const pad = { l: 50, r: 150, t: 12, b: 36 }, w = 720, h = 300;
-  const hs = b.horizons;
-  const all = [].concat(...models.map(m => byModel[m].map(r => r.relative_wis)));
-  const ymax = nice(Math.max(1.2, ...all) * 1.05);
-  const x = scale(Math.min(...hs), Math.max(...hs), pad.l, w - pad.r);
-  const y = scale(0, ymax, h - pad.b, pad.t);
-  axes(svg, x, y, Math.max(...hs), ymax, pad, "Weeks ahead", "WIS relative to the reference",
-       hs.map(v => [v, String(v)]));
-  el("line", { x1: pad.l, x2: w - pad.r, y1: y(1), y2: y(1), stroke: "var(--ink2)",
-               "stroke-dasharray": "4 3" }, svg);
-  const colours = ["var(--blue)", "var(--vermilion)", "var(--green)", "var(--orange)",
-                   "var(--purple)", "var(--sky)"];
-  // Several models land within a few hundredths of each other at the last horizon, so their
-  // labels would sit on top of one another. Place them at the height of their own curve, then
-  // push any that collide apart, keeping the order the curves end in.
-  const labels = [];
-  models.forEach((m, i) => {
-    const series = byModel[m].slice().sort((a, c) => a.h - c.h);
-    const colour = colours[i % colours.length];
-    path(svg, series.map(r => r.h), series.map(r => r.relative_wis), x, y, colour, 2);
-    const last = series[series.length - 1];
-    labels.push({ text: name(m), colour, want: y(last.relative_wis), at: y(last.relative_wis) });
-  });
-  labels.sort((a, c) => a.want - c.want);
-  const gap = 13;
-  for (let i = 1; i < labels.length; i++) {
-    labels[i].at = Math.max(labels[i].at, labels[i - 1].at + gap);
+  const all = (b.scoreboard || []).slice().sort((x, y) => x.relative_wis - y.relative_wis);
+  const hasConformal = all.some(r => isConformal(r.model));
+
+  // The headline numbers describe the models on screen, so they are rebuilt with the table when
+  // the recalibrated copies are shown or hidden.
+  const kpis = document.createElement("div");
+  kpis.className = "kpis";
+  host.appendChild(kpis);
+
+  // one control row above the table and the chart it scopes
+  let showConformal = false;
+  if (hasConformal) {
+    const bar = document.createElement("div");
+    bar.className = "filters";
+    const lab = document.createElement("label");
+    lab.className = "toggle";
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    const text = document.createElement("span");
+    text.textContent = "Show recalibrated copies (+cp)";
+    lab.append(box, text);
+    bar.appendChild(lab);
+    host.appendChild(bar);
+    box.addEventListener("change", () => { showConformal = box.checked; render(); });
   }
-  const overflow = labels.length ? labels[labels.length - 1].at - (h - pad.b) : 0;
-  if (overflow > 0) labels.forEach(l => { l.at -= overflow; });
-  labels.forEach(l => {
-    if (Math.abs(l.at - l.want) > 2) {
-      el("line", { x1: w - pad.r + 2, x2: w - pad.r + 6, y1: l.want, y2: l.at,
-                   stroke: l.colour, "stroke-width": 0.8 }, svg);
+
+  const tableWrap = document.createElement("div");
+  tableWrap.className = "scroll";
+  const figure = document.createElement("figure");
+  figure.innerHTML = "<svg id='chart-horizon' viewBox='0 0 720 300' role='img'"
+    + " aria-label='Skill against the forecast horizon'></svg>"
+    + "<div class='readout' id='read-horizon'></div>"
+    + "<div class='legend' id='legend-horizon'></div>"
+    + "<figcaption>Skill against the forecast horizon, for the six best models. The dashed line is"
+    + " the reference. A model earns its place by staying below it as the horizon grows; the rest"
+    + " are drawn in grey without labels.</figcaption>";
+  host.append(tableWrap, figure);
+
+  function render() {
+    const rows = all.filter(r => showConformal || !isConformal(r.model));
+    kpis.replaceChildren();
+    const best = rows[0];
+    const beat = rows.filter(r => r.relative_wis < 0.98 && r.model !== b.reference).length;
+    if (best) {
+      kpis.appendChild(kpi("Best model", name(best.model),
+        "relative WIS " + best.relative_wis.toFixed(2), best.relative_wis < 0.98 ? "down" : "flat"));
     }
-    const label = el("text", { x: w - pad.r + 8, y: l.at + 3.5, "font-size": 10.5, fill: l.colour }, svg);
-    label.textContent = l.text;
-  });
+    kpis.appendChild(kpi("Beat the reference", String(beat),
+      "of " + Math.max(rows.length - 1, 0) + " models, by more than 2%", beat ? "down" : "up"));
+    const miscalibrated = rows.filter(r => Math.abs(r.cov95 - 0.95) > 0.1).length;
+    kpis.appendChild(kpi("Badly calibrated", String(miscalibrated),
+      "95% intervals off by more than ten points", miscalibrated ? "up" : "down"));
+    kpis.appendChild(kpi("Horizons", b.horizons.join(", "), "weeks ahead, scored separately"));
+    const table = document.createElement("table");
+    table.innerHTML = "<thead><tr><th>Model</th><th>Relative WIS</th><th>WIS</th><th>MAE</th>"
+      + "<th>50% coverage</th><th>95% coverage</th></tr></thead>";
+    const body = document.createElement("tbody");
+    rows.forEach(r => {
+      const tr = document.createElement("tr");
+      if (r.model === b.reference) tr.className = "highlight";
+      const cells = [
+        [name(r.model), ""],
+        [r.relative_wis.toFixed(2),
+         r.relative_wis < 0.98 ? "down" : r.relative_wis > 1.02 ? "up" : "flat"],
+        [r.mean_wis.toFixed(2), ""],
+        [r.mae.toFixed(2), ""],
+        [r.cov50.toFixed(2), Math.abs(r.cov50 - 0.5) > 0.15 ? "up" : ""],
+        [r.cov95.toFixed(2), Math.abs(r.cov95 - 0.95) > 0.1 ? "up" : ""],
+      ];
+      cells.forEach(([text, cls]) => {
+        const td = document.createElement("td");
+        td.textContent = text;
+        if (cls) td.className = cls;
+        tr.appendChild(td);
+      });
+      body.appendChild(tr);
+    });
+    table.appendChild(body);
+    tableWrap.replaceChildren(table);
+
+    const note = document.createElement("p");
+    note.className = "sub";
+    note.style.marginTop = "8px";
+    note.textContent = "Relative WIS is each model's weighted interval score divided by "
+      + name(b.reference) + "'s, as a geometric mean over the origins and horizons they share:"
+      + " below one is better. The coverage columns say how often the observation fell inside the"
+      + " stated interval and should read about 0.50 and 0.95; the ones marked are off. A model"
+      + " with a good score and bad coverage will be confidently wrong at the moment it matters.";
+    tableWrap.appendChild(note);
+    drawHorizon(rows);
+  }
+
+  function drawHorizon(rows) {
+    const svg = document.getElementById("chart-horizon");
+    const legend = document.getElementById("legend-horizon");
+    clear(svg);
+    legend.replaceChildren();
+    const byModel = {};
+    (b.by_horizon || []).forEach(r => {
+      if (!showConformal && isConformal(r.model)) return;
+      (byModel[r.model] = byModel[r.model] || []).push(r);
+    });
+    const ranked = rows.map(r => r.model).filter(m => m !== b.reference && byModel[m]);
+    if (!ranked.length) return;
+    // Six labelled curves at most. A seventh hue is not distinguishable from one already used,
+    // so the rest of the field goes in as grey context and lives in the table instead.
+    const front = ranked.slice(0, 6), back = ranked.slice(6);
+    const pad = { l: 52, r: 150, t: 12, b: 36 }, w = 720, h = 300;
+    const hs = b.horizons;
+    const values = [].concat(...ranked.map(m => byModel[m].map(r => r.relative_wis)));
+    const ymax = nice(Math.max(1.2, ...values) * 1.05);
+    const x = scale(Math.min(...hs), Math.max(...hs), pad.l, w - pad.r);
+    const y = scale(0, ymax, h - pad.b, pad.t);
+    axes(svg, x, y, ymax, pad, "Weeks ahead", "WIS relative to the reference",
+         hs.map(v => [v, String(v)]));
+    el("line", { x1: pad.l, x2: w - pad.r, y1: y(1), y2: y(1), stroke: "var(--ink2)",
+                 "stroke-width": 1, "stroke-dasharray": "4 3" }, svg);
+
+    back.forEach(m => {
+      const series = byModel[m].slice().sort((a, c) => a.h - c.h);
+      path(svg, series.map(r => r.h), series.map(r => r.relative_wis), x, y, "var(--gray)", 1, null)
+        .setAttribute("opacity", 0.35);
+    });
+
+    const labels = [];
+    front.forEach((m, i) => {
+      const series = byModel[m].slice().sort((a, c) => a.h - c.h);
+      const colour = SERIES[i % SERIES.length];
+      path(svg, series.map(r => r.h), series.map(r => r.relative_wis), x, y, colour, 2);
+      const last = series[series.length - 1];
+      labels.push({ text: name(m), colour, want: y(last.relative_wis), at: y(last.relative_wis) });
+      const key = document.createElement("span");
+      const sw = document.createElement("i");
+      sw.className = "swatch";
+      sw.style.background = colour;
+      const tx = document.createElement("span");
+      tx.textContent = name(m);
+      key.append(sw, tx);
+      legend.appendChild(key);
+    });
+    if (back.length) {
+      const key = document.createElement("span");
+      const sw = document.createElement("i");
+      sw.className = "swatch";
+      sw.style.background = "var(--gray)";
+      const tx = document.createElement("span");
+      tx.textContent = back.length + " more, in the table";
+      key.append(sw, tx);
+      legend.appendChild(key);
+    }
+
+    // Curves can end within a hundredth of each other, so labels are pushed apart and kept
+    // inside the plot, with a leader back to the curve they belong to.
+    labels.sort((a, c) => a.want - c.want);
+    const gap = 14;
+    for (let i = 1; i < labels.length; i++) labels[i].at = Math.max(labels[i].at, labels[i - 1].at + gap);
+    const overflow = labels.length ? labels[labels.length - 1].at - (h - pad.b) : 0;
+    if (overflow > 0) labels.forEach(l => { l.at -= overflow; });
+    labels.forEach(l => {
+      if (Math.abs(l.at - l.want) > 2) {
+        el("line", { x1: w - pad.r + 2, x2: w - pad.r + 7, y1: l.want, y2: l.at,
+                     stroke: l.colour, "stroke-width": 0.9 }, svg);
+      }
+      const label = el("text", { x: w - pad.r + 10, y: l.at + 3.5, "font-size": 10.5,
+                                 fill: l.colour }, svg);
+      label.textContent = l.text;
+    });
+
+    hover(svg, document.getElementById("read-horizon"), {
+      xs: hs, x, y, pad,
+      label: v => v + " week" + (v === 1 ? "" : "s") + " ahead",
+      series: front.map((m, i) => ({
+        name: name(m),
+        colour: SERIES[i % SERIES.length],
+        values: hs.map(hh => {
+          const row = byModel[m].find(r => r.h === hh);
+          return row ? row.relative_wis : null;
+        }),
+        format: v => v.toFixed(2),
+      })),
+    });
+  }
+
+  render();
 }
 
 /* ---------------------------------------------------------------- temperature */
 function drawThermal() {
-  const t = DATA.thermal, svg = document.getElementById("chart-thermal");
+  const t = DATA.thermal;
+  const svg = document.getElementById("chart-thermal");
   clear(svg);
-  const pad = { l: 46, r: 14, t: 12, b: 36 }, w = 720, h = 300;
+  const pad = { l: 50, r: 16, t: 12, b: 38 }, w = 720, h = 300;
   const x = scale(t.temperature[0], t.temperature[t.temperature.length - 1], pad.l, w - pad.r);
   const y = scale(0, 1.05, h - pad.b, pad.t);
   const xticks = [15, 20, 25, 30, 35, 40].filter(v => v >= t.temperature[0]).map(v => [v, v + "°"]);
-  axes(svg, x, y, 1.05, 1.05, pad, "Mean temperature (°C)", "Relative transmission potential", xticks);
-  const temps = DATA.fitted.temperature;
-  if (temps && temps.length) {
+  const temps = DATA.fitted.temperature || [];
+  if (temps.length) {
     const lo = Math.min(...temps), hi = Math.max(...temps);
     el("rect", { x: x(lo), y: pad.t, width: x(hi) - x(lo), height: h - pad.b - pad.t,
                  fill: "var(--blue)", opacity: 0.1 }, svg);
@@ -644,14 +1100,64 @@ function drawThermal() {
                                "font-size": 11, fill: "var(--blue)" }, svg);
     label.textContent = "this season: " + lo.toFixed(1) + " to " + hi.toFixed(1) + " °C";
   }
+  axes(svg, x, y, 1.05, pad, "Mean temperature (°C)", "Relative transmission potential", xticks);
   path(svg, t.temperature, t.relative_r0, x, y, "var(--vermilion)", 2.4);
   el("line", { x1: x(t.optimum), x2: x(t.optimum), y1: pad.t, y2: h - pad.b,
                stroke: "var(--ink2)", "stroke-dasharray": "4 3" }, svg);
   const o = el("text", { x: x(t.optimum) + 6, y: pad.t + 12, "font-size": 11, fill: "var(--ink2)" }, svg);
   o.textContent = "optimum " + t.optimum.toFixed(1) + " °C";
+  hover(svg, document.getElementById("read-thermal"), {
+    xs: t.temperature, x, y, pad,
+    label: v => v.toFixed(1) + " °C",
+    series: [{ name: "of its maximum", colour: "var(--vermilion)", values: t.relative_r0,
+               format: v => (100 * v).toFixed(0) + "%" }],
+  });
   document.getElementById("cap-thermal").textContent =
     "Transmission potential against temperature, relative to its maximum. The shaded band is the"
     + " range this season actually spent, which is what decides how much of the curve matters here.";
+
+  // the headline numbers, and a table so no value lives only in a hover
+  const half = t.temperature.filter((v, i) => t.relative_r0[i] >= 0.5);
+  const kpis = document.getElementById("kpis-thermal");
+  kpis.replaceChildren();
+  kpis.appendChild(kpi("Optimum", t.optimum.toFixed(1) + " °C", "warmest transmission"));
+  if (half.length) {
+    kpis.appendChild(kpi("Half of maximum", half[0].toFixed(1) + " to " + half[half.length - 1].toFixed(1)
+      + " °C", "the range worth worrying about"));
+  }
+  if (temps.length) {
+    const inWindow = temps.filter(v => v >= (half[0] || 0) && v <= (half[half.length - 1] || 99)).length;
+    kpis.appendChild(kpi("Days in that range", fmt(inWindow),
+      "of " + fmt(temps.length) + " days this season"));
+    kpis.appendChild(kpi("Warmest week", Math.max(...temps).toFixed(1) + " °C",
+      "coldest " + Math.min(...temps).toFixed(1) + " °C"));
+  }
+  document.getElementById("lead-thermal").innerHTML =
+    "Transmission has a temperature window. Below it the virus cannot complete its cycle in a"
+    + " mosquito's lifetime, above it the mosquitoes die too fast. The curve peaks at <b>"
+    + t.optimum.toFixed(1) + " °C</b>, and where a season sits on it decides how much"
+    + " transmission the same mosquitoes and the same imported cases produce.";
+
+  const host = document.getElementById("thermal-table");
+  host.replaceChildren();
+  const table = document.createElement("table");
+  table.innerHTML = "<thead><tr><th>Temperature</th><th>Relative potential</th></tr></thead>";
+  const body = document.createElement("tbody");
+  for (let v = 16; v <= 36; v += 2) {
+    const i = t.temperature.findIndex(c => c >= v);
+    if (i < 0) continue;
+    const tr = document.createElement("tr");
+    [v + " °C", (100 * t.relative_r0[i]).toFixed(0) + "%"].forEach(text => {
+      const td = document.createElement("td");
+      td.textContent = text;
+      tr.appendChild(td);
+    });
+    body.appendChild(tr);
+  }
+  table.appendChild(body);
+  const h2 = document.createElement("h2");
+  h2.textContent = "The curve as numbers";
+  host.append(h2, table);
 }
 
 /* ---------------------------------------------------------------- wiring */
@@ -674,39 +1180,41 @@ document.getElementById("reset").addEventListener("click", () => {
   sliders.temp.value = AX.temperature.indexOf(0);
   drawWhatIf();
 });
+const DRAW = { whatif: drawWhatIf, season: drawSeason, ahead: drawAhead,
+               forecast: drawForecast, thermal: drawThermal };
+let VIEW = "whatif";
 document.querySelectorAll(".tab").forEach(tab => {
   tab.addEventListener("click", () => {
     document.querySelectorAll(".tab").forEach(t => t.setAttribute("aria-selected", String(t === tab)));
-    ["whatif", "season", "ahead", "forecast", "thermal"].forEach(v => {
-      document.getElementById("view-" + v).hidden = v !== tab.dataset.view;
-    });
-    if (tab.dataset.view === "season") drawSeason();
-    if (tab.dataset.view === "ahead") drawAhead();
-    if (tab.dataset.view === "forecast") drawForecast();
-    if (tab.dataset.view === "thermal") drawThermal();
+    VIEW = tab.dataset.view;
+    Object.keys(DRAW).forEach(v => { document.getElementById("view-" + v).hidden = v !== VIEW; });
+    DRAW[VIEW]();
   });
 });
-window.addEventListener("resize", () => { drawWhatIf(); });
+let resizeTimer = null;
+window.addEventListener("resize", () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => DRAW[VIEW](), 150);
+});
 
 document.title = DATA.study.location + " dashboard";
 document.getElementById("title").textContent = DATA.study.location;
+document.getElementById("subtitle").textContent =
+  DATA.study.reported_total.toLocaleString() + " locally acquired cases reported in "
+  + DATA.study.n_reports + " reports, "
+  + DATA.study.season[0] + " to " + DATA.study.season[1] + ", population "
+  + DATA.study.population.toLocaleString() + ".";
 // Open the guide the first time someone opens the file, and leave it closed once they have read
 // it. The state lives in this browser only; a copy of the file sent to someone else opens with
 // the guide showing, which is the point.
 try {
-  const seen = localStorage.getItem("arbofit-guide-seen");
-  if (!seen) {
+  if (!localStorage.getItem("arbofit-guide-seen")) {
     document.getElementById("guide").open = true;
     localStorage.setItem("arbofit-guide-seen", "1");
   }
 } catch (e) {
   document.getElementById("guide").open = true;
 }
-document.getElementById("subtitle").textContent =
-  DATA.study.reported_total.toLocaleString() + " locally acquired cases reported in "
-  + DATA.study.n_reports + " reports, "
-  + DATA.study.season[0] + " to " + DATA.study.season[1] + ", population "
-  + DATA.study.population.toLocaleString() + ".";
 restore();
 drawWhatIf();
 </script>
