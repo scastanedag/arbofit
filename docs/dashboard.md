@@ -36,7 +36,7 @@ multiplication: what survives control is 1 - theta, and doing it twice over leav
 the response is fixed by the laboratory curves, so a warmer season does not simply mean a larger
 one: past the optimum, warming reduces transmission.
 
-### The four tabs
+### The five tabs
 
 *What if* is the sliders and the curve they produce, against the season as fitted.
 
@@ -47,6 +47,10 @@ points here cannot be trusted on the other tabs, which is why this panel exists.
 *The seasons ahead* shows the projections, when `arbofit project` has been run. The window of
 vulnerability is the one to look at first: the weeks of the year in which one infected traveller
 can start something.
+
+*Can it be forecast?* holds the rolling-origin benchmark, when `arbofit backtest` has been run:
+the scoreboard with coverage beside every score, and skill against the forecast horizon. It is
+the tab that answers whether a weekly forecast is worth having here at all.
 
 *Temperature* is the thermal curve the whole model rests on, with the range this season actually
 spent marked on it. It is the panel to show someone who asks why a model would care about
@@ -93,6 +97,7 @@ arbofit fit       my_study.yaml      # once, slow
 arbofit summarise my_study.yaml
 arbofit scenarios my_study.yaml      # gives the dashboard its counterfactual table
 arbofit project   my_study.yaml --draws 200 --workers 4
+arbofit backtest  my_study.yaml      # only if the study has a weekly history
 arbofit dashboard my_study.yaml      # picks up everything written above
 ```
 

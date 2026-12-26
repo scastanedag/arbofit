@@ -120,7 +120,9 @@
         <strong>The season as it was</strong> shows the fit against the cases that were actually
         reported, which is how to judge whether the model deserves to be believed on the other
         tabs. <strong>The seasons ahead</strong> asks what the next years could bring.
-        <strong>Temperature</strong> shows the curve the whole model rests on.
+        <strong>Can it be forecast?</strong> is a different question again: whether week-to-week
+        prediction works here at all. <strong>Temperature</strong> shows the curve the whole
+        model rests on.
       </p>
       <p class="caveat">
         The sliders show what the fitted model implies, which is a way of testing how much each
@@ -135,6 +137,7 @@
     <button class="tab" role="tab" aria-selected="true" data-view="whatif">What if</button>
     <button class="tab" role="tab" aria-selected="false" data-view="season">The season as it was</button>
     <button class="tab" role="tab" aria-selected="false" data-view="ahead">The seasons ahead</button>
+    <button class="tab" role="tab" aria-selected="false" data-view="forecast">Can it be forecast?</button>
     <button class="tab" role="tab" aria-selected="false" data-view="thermal">Temperature</button>
   </div>
 
@@ -214,6 +217,11 @@
   <!-- ---------------------------------------------------------------- ahead -->
   <section id="view-ahead" hidden>
     <div id="ahead-body"></div>
+  </section>
+
+  <!-- ---------------------------------------------------------------- forecasting -->
+  <section id="view-forecast" hidden>
+    <div id="forecast-body"></div>
   </section>
 
   <!-- ---------------------------------------------------------------- thermal -->
@@ -525,6 +533,99 @@ function drawAhead() {
   }
 }
 
+/* ---------------------------------------------------------------- forecasting.
+   Rolling-origin backtest: at each origin a model saw only the weeks before it. The table ranks
+   the models and the chart shows how each one holds up as the horizon grows, which is usually
+   where a forecaster that looks good at one week falls apart. */
+function drawForecast() {
+  const host = document.getElementById("forecast-body");
+  if (!DATA.backtest) {
+    host.innerHTML = "<div class='note'>No benchmark in this bundle. Run "
+      + "<code>arbofit backtest your_study.yaml</code> and build the dashboard again.</div>";
+    return;
+  }
+  const b = DATA.backtest;
+  const rows = b.scoreboard.slice().sort((x, y) => x.relative_wis - y.relative_wis);
+  // The display names come with the data; a conformalised copy keeps its "+cp" suffix.
+  const named = {};
+  (b.scoreboard || []).concat(b.by_horizon || []).forEach(r => { named[r.model] = r.display || r.model; });
+  const name = m => named[m] || m.replace(/_/g, " ");
+
+  host.innerHTML = "<h2>Which forecaster, if any</h2>"
+    + "<p class='sub'>"
+    + (b.note
+        ? b.note
+        : `${b.weeks} weeks of history, ${b.origins} forecast origins, horizons `
+          + `${b.horizons.join(", ")} weeks.`)
+    + " Every model was fitted at each origin on the weeks before it and scored on the weeks"
+    + " after, so these are the scores each would have earned had it been running at the time."
+    + "</p>"
+    + "<table><thead><tr><th>Model</th><th>Relative WIS</th><th>WIS</th><th>MAE</th>"
+    + "<th>50% coverage</th><th>95% coverage</th></tr></thead><tbody>"
+    + rows.map(r => {
+        const cls = r.relative_wis < 0.98 ? "down" : r.relative_wis > 1.02 ? "up" : "flat";
+        const bad = c => (Math.abs(c.target - c.value) > 0.2 ? " class='up'" : "");
+        return `<tr><td>${name(r.model)}</td>`
+          + `<td class="${cls}">${r.relative_wis.toFixed(2)}</td>`
+          + `<td>${r.mean_wis.toFixed(2)}</td><td>${r.mae.toFixed(2)}</td>`
+          + `<td${bad({ target: 0.5, value: r.cov50 })}>${r.cov50.toFixed(2)}</td>`
+          + `<td${bad({ target: 0.95, value: r.cov95 })}>${r.cov95.toFixed(2)}</td></tr>`;
+      }).join("")
+    + "</tbody></table>"
+    + `<p class="sub" style="margin-top:8px">Relative WIS is each model's weighted interval score `
+    + `divided by ${name(b.reference)}'s, as a geometric mean over the origins and horizons they `
+    + `share: below one is better. The coverage columns say how often the observation fell inside `
+    + `the stated interval, and should read about 0.50 and 0.95. A model with a good score and bad `
+    + `coverage will be confidently wrong at the moment it matters.</p>`
+    + "<figure style='margin-top:22px'><svg id='chart-horizon' viewBox='0 0 720 300'></svg>"
+    + "<figcaption>Skill against the forecast horizon. The dashed line is the reference model. A "
+    + "model only earns its place by staying below it as the horizon grows.</figcaption></figure>";
+
+  const svg = document.getElementById("chart-horizon");
+  const byModel = {};
+  (b.by_horizon || []).forEach(r => { (byModel[r.model] = byModel[r.model] || []).push(r); });
+  const models = Object.keys(byModel).filter(m => m !== b.reference);
+  if (!models.length) return;
+  const pad = { l: 50, r: 150, t: 12, b: 36 }, w = 720, h = 300;
+  const hs = b.horizons;
+  const all = [].concat(...models.map(m => byModel[m].map(r => r.relative_wis)));
+  const ymax = nice(Math.max(1.2, ...all) * 1.05);
+  const x = scale(Math.min(...hs), Math.max(...hs), pad.l, w - pad.r);
+  const y = scale(0, ymax, h - pad.b, pad.t);
+  axes(svg, x, y, Math.max(...hs), ymax, pad, "Weeks ahead", "WIS relative to the reference",
+       hs.map(v => [v, String(v)]));
+  el("line", { x1: pad.l, x2: w - pad.r, y1: y(1), y2: y(1), stroke: "var(--ink2)",
+               "stroke-dasharray": "4 3" }, svg);
+  const colours = ["var(--blue)", "var(--vermilion)", "var(--green)", "var(--orange)",
+                   "var(--purple)", "var(--sky)"];
+  // Several models land within a few hundredths of each other at the last horizon, so their
+  // labels would sit on top of one another. Place them at the height of their own curve, then
+  // push any that collide apart, keeping the order the curves end in.
+  const labels = [];
+  models.forEach((m, i) => {
+    const series = byModel[m].slice().sort((a, c) => a.h - c.h);
+    const colour = colours[i % colours.length];
+    path(svg, series.map(r => r.h), series.map(r => r.relative_wis), x, y, colour, 2);
+    const last = series[series.length - 1];
+    labels.push({ text: name(m), colour, want: y(last.relative_wis), at: y(last.relative_wis) });
+  });
+  labels.sort((a, c) => a.want - c.want);
+  const gap = 13;
+  for (let i = 1; i < labels.length; i++) {
+    labels[i].at = Math.max(labels[i].at, labels[i - 1].at + gap);
+  }
+  const overflow = labels.length ? labels[labels.length - 1].at - (h - pad.b) : 0;
+  if (overflow > 0) labels.forEach(l => { l.at -= overflow; });
+  labels.forEach(l => {
+    if (Math.abs(l.at - l.want) > 2) {
+      el("line", { x1: w - pad.r + 2, x2: w - pad.r + 6, y1: l.want, y2: l.at,
+                   stroke: l.colour, "stroke-width": 0.8 }, svg);
+    }
+    const label = el("text", { x: w - pad.r + 8, y: l.at + 3.5, "font-size": 10.5, fill: l.colour }, svg);
+    label.textContent = l.text;
+  });
+}
+
 /* ---------------------------------------------------------------- temperature */
 function drawThermal() {
   const t = DATA.thermal, svg = document.getElementById("chart-thermal");
@@ -576,11 +677,12 @@ document.getElementById("reset").addEventListener("click", () => {
 document.querySelectorAll(".tab").forEach(tab => {
   tab.addEventListener("click", () => {
     document.querySelectorAll(".tab").forEach(t => t.setAttribute("aria-selected", String(t === tab)));
-    ["whatif", "season", "ahead", "thermal"].forEach(v => {
+    ["whatif", "season", "ahead", "forecast", "thermal"].forEach(v => {
       document.getElementById("view-" + v).hidden = v !== tab.dataset.view;
     });
     if (tab.dataset.view === "season") drawSeason();
     if (tab.dataset.view === "ahead") drawAhead();
+    if (tab.dataset.view === "forecast") drawForecast();
     if (tab.dataset.view === "thermal") drawThermal();
   });
 });

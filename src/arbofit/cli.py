@@ -495,7 +495,29 @@ def cmd_backtest(args) -> int:
         forecasts = pd.concat([forecasts, recalibrated.drop(columns=["city"])], ignore_index=True)
     board = harness.score(forecasts, reference=args.reference)
     board.to_csv(out_dir / "scoreboard.csv", index=False)
-    _write(study, "backtest", {"scoreboard": board.to_dict("records"), "provenance": _provenance(study, "backtest")})
+    # Skill against the horizon is the shape worth seeing: a model that wins at one week and
+    # loses at eight is a different proposition from one that holds up.
+    by_horizon = []
+    for h in horizons:
+        sub = harness.score(forecasts[forecasts.h == h], reference=args.reference)
+        by_horizon.extend(
+            {**row, "h": h, "display": DISPLAY_NAME.get(row["model"], row["model"])} for row in sub.to_dict("records")
+        )
+    _write(
+        study,
+        "backtest",
+        {
+            "reference": args.reference,
+            "horizons": horizons,
+            "origins": n_origins,
+            "weeks": len(panel),
+            "scoreboard": [
+                {**row, "display": DISPLAY_NAME.get(row["model"], row["model"])} for row in board.to_dict("records")
+            ],
+            "by_horizon": by_horizon,
+            "provenance": _provenance(study, "backtest"),
+        },
+    )
 
     print(f"\n{'model':<26}{'rel WIS':>9}{'WIS':>9}{'MAE':>9}{'cov50':>8}{'cov95':>8}")
     for row in board.itertuples():
@@ -516,7 +538,12 @@ def cmd_dashboard(args) -> int:
     chain = np.load(_chain_path(study))
     median = np.median(chain, axis=0)
     extras = {}
-    for name, key in (("scenarios", "scenarios"), ("projections", "projections"), ("posterior_summary", "summary")):
+    for name, key in (
+        ("scenarios", "scenarios"),
+        ("projections", "projections"),
+        ("posterior_summary", "summary"),
+        ("backtest", "backtest"),
+    ):
         path = study.output_dir / f"{name}.json"
         if path.exists():
             extras[key] = json.loads(path.read_text())

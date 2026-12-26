@@ -201,6 +201,11 @@ department. Four sliders move transmission, the timing and strength of the respo
 temperature; the curve and the totals follow. Behind it are 2025 runs of the model, one per
 combination, so the numbers are the model's rather than an interpolation.
 
+Five tabs: the sliders, the fit with its posterior predictive interval, the projections, the
+forecasting benchmark when one has been run, and the thermal curve the model rests on. The
+command picks up whatever `scenarios`, `project` and `backtest` left in the output folder, so
+run it last.
+
 `streamlit run dashboard/app.py` runs the model while you watch. The parameters are continuous
 instead of gridded and it can run a projection on demand, at the cost of a Python environment.
 
