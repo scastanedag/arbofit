@@ -219,6 +219,7 @@ class Study:
     imports: SeriesSpec | None = None
     history: HistorySpec | None = None
     monthly_temperature: SeriesSpec | None = None
+    weekly_history: SeriesSpec | None = None
     climatology_years: tuple[int, int] | None = None
     s0: float = 1.0
     reporting_ratio: float = 0.1
@@ -258,6 +259,11 @@ class Study:
             temperature=SeriesSpec.from_dict(data["temperature"], root, "temperature"),
             imports=SeriesSpec.from_dict(data["imports"], root, "imports") if "imports" in data else None,
             history=HistorySpec.from_dict(data["history"], root) if "history" in data else None,
+            weekly_history=(
+                SeriesSpec.from_dict(data["weekly_history"], root, "weekly_history")
+                if "weekly_history" in data
+                else None
+            ),
             monthly_temperature=(
                 SeriesSpec.from_dict(data["monthly_temperature"], root, "monthly_temperature")
                 if "monthly_temperature" in data
@@ -451,6 +457,17 @@ class Study:
             imports_per_year=imports_per_year,
             reference_cases=observed if reference_cases is None else int(reference_cases),
         )
+
+    def panel(self):
+        """The weekly table the forecasting benchmark runs on.
+
+        Needs ``data.weekly_history``: several years of weekly counts. The season's own reports
+        describe one outbreak, and a forecaster scored on one outbreak has been scored on one
+        number.
+        """
+        from .forecasting import panel  # noqa: PLC0415  (keeps the import cost off every study)
+
+        return panel.build(self)
 
     def multiseason(self, hierarchical: bool = True, delay: cal.DelayPrior | None = None) -> ms.MultiSeason:
         """The same model fitted to every year in the history table at once.

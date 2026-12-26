@@ -8,9 +8,10 @@ observation model assumes, so fitting it should recover the parameters written b
     python examples/synthetic_city/make_data.py
     arbofit run examples/synthetic_city/synthetic_city.yaml
 
-Five files come out:
+Six files come out:
 
     local_cases.csv         weekly reports of the outbreak season
+    weekly_cases.csv        every week of all thirteen years, for the forecasting benchmark
     travel_cases.csv        daily imported infections that season
     temperature.csv         daily mean temperature that season
     annual_cases.csv        thirteen years of local and imported counts
@@ -121,8 +122,8 @@ def import_shape(n_days: int, peak: int = 150, width: int = 55) -> np.ndarray:
     return shape / shape.sum()
 
 
-def quiet_year(year: int, monthly: pd.Series, rng: np.random.Generator) -> tuple[int, int]:
-    """One year with a transmission potential below one: how many cases were imported and acquired.
+def quiet_year(year: int, monthly: pd.Series, rng: np.random.Generator) -> tuple[int, int, pd.DataFrame]:
+    """One year with a transmission potential below one: imports, local cases and weekly reports.
 
     The local count is drawn from the model's own expectation, so a quiet year is not a year with
     nothing in it. Those few cases are real transmission, and they are what tells a multi-season
@@ -137,8 +138,27 @@ def quiet_year(year: int, monthly: pd.Series, rng: np.random.Generator) -> tuple
         imports=imported * import_shape(n_days, peak=110, width=60),
         population=POPULATION,
     )
-    expected = season.simulate(QUIET_RT, TRUTH["phi"], 0.0, 1e4, rho=0.1)["reported_onsets"].sum()
-    return imported, int(rng.poisson(expected))
+    onsets = season.simulate(QUIET_RT, TRUTH["phi"], 0.0, 1e4, rho=0.1)["reported_onsets"]
+    return imported, int(rng.poisson(onsets.sum())), weekly_reports(onsets, start, year, rng)
+
+
+def weekly_reports(onsets: np.ndarray, start: pd.Timestamp, year: int, rng: np.random.Generator) -> pd.DataFrame:
+    """Reported cases by week over a whole calendar year, from one season's daily onsets.
+
+    The weeks outside the season are reported as zero rather than left out, because a forecaster
+    has to be scored on the quiet half of the year too: predicting nothing when there is nothing
+    is most of what surveillance asks of a model.
+    """
+    weeks = pd.date_range(f"{year}-01-01", f"{year}-12-31", freq="W-MON")
+    offset = (start - weeks[0]).days
+    counts = []
+    for w in weeks:
+        lo = (w - weeks[0]).days - offset
+        window = onsets[max(lo, 0) : max(lo + 7, 0)]
+        counts.append(float(window.sum()) if len(window) else 0.0)
+    k = TRUTH["k"]
+    observed = rng.negative_binomial(k, k / (k + np.clip(np.array(counts), 1e-8, None)))
+    return pd.DataFrame({"week_start": [str(w.date()) for w in weeks], "cases": observed})
 
 
 def main() -> None:
@@ -177,14 +197,17 @@ def main() -> None:
         OUT / "travel_cases.csv", index=False
     )
 
-    history = [
-        {"year": y, **dict(zip(("imported_cases", "local_cases"), quiet_year(y, lookup, rng), strict=True))}
-        for y in range(HISTORY_FROM, OUTBREAK_YEAR)
-    ]
+    history, weekly = [], []
+    for y in range(HISTORY_FROM, OUTBREAK_YEAR):
+        imported, local, week_table = quiet_year(y, lookup, rng)
+        history.append({"year": y, "imported_cases": imported, "local_cases": local})
+        weekly.append(week_table)
     history.append({"year": OUTBREAK_YEAR, "imported_cases": IMPORTS_TOTAL, "local_cases": int(observed.sum())})
+    weekly.append(weekly_reports(sim["reported_onsets"], start, OUTBREAK_YEAR, rng))
+    pd.concat(weekly, ignore_index=True).to_csv(OUT / "weekly_cases.csv", index=False)
     pd.DataFrame(history)[["year", "local_cases", "imported_cases"]].to_csv(OUT / "annual_cases.csv", index=False)
 
-    print(f"wrote five files to {OUT}")
+    print(f"wrote six files to {OUT}")
     print(f"{observed.sum()} reported cases over {len(observed)} weekly reports in {OUTBREAK_YEAR}")
     infections = sim["infection_onsets"].sum()
     print(f"{infections:.0f} infections, attack rate {100 * infections / POPULATION:.2f}%")

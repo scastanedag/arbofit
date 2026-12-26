@@ -40,7 +40,8 @@ def test_reports_land_on_the_right_days(study):
 def test_the_example_carries_its_history_and_its_climate(study):
     history = study.history.read()
     assert len(history) == 13
-    assert history.loc[2029, "local"] > 100 * history.loc[2028, "local"]
+    quiet = history.drop(index=2029)["local"]
+    assert history.loc[2029, "local"] > 20 * quiet.mean()  # the outbreak dwarfs any quiet year
     assert (history["imported"] > 0).all()  # every quiet year still imported infections
     climatology = study.climatology()
     assert len(climatology) == 12

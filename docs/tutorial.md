@@ -312,7 +312,32 @@ minutes on four cores. Start there, look at the answer, then raise the draws for
 will publish. `--workers` changes the wall-clock time and nothing else; the seeds depend on the
 work unit and the draw index, never on the order the simulations happen to run in.
 
-## 10. Repeating the whole thing
+## 10. Can anything forecast it?
+
+A separate question from everything above: given years of weekly counts, how well can the next
+weeks be predicted, and by what. Point the study at a weekly series and run the benchmark.
+
+```yaml
+data:
+  weekly_history:
+    path: data/weekly_cases.csv
+    date: week_start
+    value: cases
+```
+
+```bash
+arbofit backtest my_study.yaml --models persistence,climatology,glm_nb --horizons 1,4 --step 12
+```
+
+Seven forecasters are available, from persistence to a random forest on weekly growth. Each is
+fitted at every origin on the weeks before it and scored on the weeks after, so the table says
+what each model would have achieved had it been running at the time.
+
+Read the relative WIS column first, and read it against persistence. A model that cannot beat
+the last observed count is not worth deploying, and on a quiet series most models cannot, which
+is itself the answer. [docs/backtesting.md](backtesting.md) covers the scores and the traps.
+
+## 11. Repeating the whole thing
 
 Everything writes its provenance: the package version, the configuration as it was read, the
 seeds, and a SHA-256 checksum of every input file. To rerun an analysis someone else did, take

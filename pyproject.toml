@@ -32,6 +32,10 @@ dependencies = [
     "h5py>=3.10",
     "pyyaml>=6.0",
     "sympy>=1.12",
+    # The forecasting benchmark. Both are light, pure-wheel installs; the gradient-boosting
+    # and deep-learning forecasters of the published analysis are deliberately not here.
+    "scikit-learn>=1.4",
+    "statsmodels>=0.14",
 ]
 
 [project.optional-dependencies]

@@ -12,6 +12,7 @@ particular place is written into the code.
     arbofit multiseason my_study.yaml     fit several seasons at once: was this one unusual?
     arbofit project     my_study.yaml     stochastic projections of the seasons ahead
     arbofit figures     my_study.yaml     three panels: fit, R_T(t), counterfactuals
+    arbofit backtest    my_study.yaml     score forecasters against each other, honestly
     arbofit dashboard   my_study.yaml     the data file the interactive dashboard reads
     arbofit run         my_study.yaml     validate, fit, summarise, scenarios, figures
 
@@ -37,6 +38,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 
 from . import __version__
 from .study import Study, StudyError
@@ -442,6 +444,70 @@ def cmd_project(args) -> int:
     return 0
 
 
+def cmd_backtest(args) -> int:
+    """Score forecasters against each other on the study's own weekly history."""
+    from .forecasting import harness
+    from .forecasting.models import DISPLAY_NAME, MODELS
+
+    study = Study.from_yaml(args.config)
+    # The same rows the harness will use, so the origin count printed here is the one it runs.
+    panel = study.panel().dropna(subset=["total_cases"]).reset_index(drop=True)
+    names = [m.strip() for m in args.models.split(",")] if args.models else list(MODELS)
+    unknown = [m for m in names if m not in MODELS]
+    if unknown:
+        print(f"unknown model(s): {', '.join(unknown)}; available: {', '.join(MODELS)}")
+        return 1
+    horizons = [int(h) for h in args.horizons.split(",")]
+    out_dir = study.output_dir / "backtest"
+
+    n_origins = len(harness.origins(panel, args.min_train, args.step, horizons))
+    if n_origins < 10:
+        print(f"only {n_origins} origins after {args.min_train} weeks of burn-in and a step of {args.step}")
+        print(f"the weekly history covers {len(panel)} weeks; a benchmark needs years, not one season")
+        if n_origins == 0:
+            return 1
+    print(f"{len(panel)} weeks, {n_origins} origins, horizons {horizons}, {len(names)} model(s)")
+
+    t0 = time.time()
+    frames = []
+    for name in names:
+        frames.append(
+            harness.run(
+                panel,
+                name,
+                out_dir,
+                horizons=horizons,
+                min_train=args.min_train,
+                step=args.step,
+                seed=study.mcmc.seed,
+                overwrite=args.overwrite,
+            )
+        )
+    forecasts = pd.concat([f for f in frames if not f.empty], ignore_index=True)
+    if args.conformal:
+        from .forecasting import conformal
+
+        # Recalibration needs each model's own past errors, so it adds a row per forecast with
+        # intervals rebuilt from them. The grouping key is a city in the published benchmark and
+        # one study here.
+        recalibrated = conformal.recalibrate(forecasts.assign(city="study"))
+        recalibrated["fit_s"] = 0.0
+        forecasts = pd.concat([forecasts, recalibrated.drop(columns=["city"])], ignore_index=True)
+    board = harness.score(forecasts, reference=args.reference)
+    board.to_csv(out_dir / "scoreboard.csv", index=False)
+    _write(study, "backtest", {"scoreboard": board.to_dict("records"), "provenance": _provenance(study, "backtest")})
+
+    print(f"\n{'model':<26}{'rel WIS':>9}{'WIS':>9}{'MAE':>9}{'cov50':>8}{'cov95':>8}")
+    for row in board.itertuples():
+        print(
+            f"{DISPLAY_NAME.get(row.model, row.model):<26}{row.relative_wis:>9.2f}{row.mean_wis:>9.2f}"
+            f"{row.mae:>9.2f}{row.cov50:>8.2f}{row.cov95:>8.2f}"
+        )
+    print(f"\nrelative to {args.reference}; below 1 is better. {time.time() - t0:.0f} s")
+    print(f"wrote {out_dir / 'scoreboard.csv'} and one file per model beside it")
+    return 0
+
+
 def cmd_dashboard(args) -> int:
     """Build the interactive dashboard: one HTML file that opens with a double-click."""
     from . import dashboard as dash
@@ -500,6 +566,23 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--year", type=int, help="first year projected (default: the season after the fitted one)")
     p.add_argument("--years", type=int, default=4, help="how many seasons to run continuously")
     p.set_defaults(func=cmd_project)
+
+    p = sub.add_parser("backtest", help="score forecasters on the study's weekly history")
+    p.add_argument("config")
+    p.add_argument("--models", help="comma-separated subset (default: all)")
+    p.add_argument("--horizons", default="1,2,4,8,12", help="weeks ahead to score")
+    p.add_argument(
+        "--min-train", type=int, default=104, dest="min_train", help="weeks of history before the first origin"
+    )
+    p.add_argument("--step", type=int, default=4, help="weeks between origins")
+    p.add_argument("--reference", default="persistence", help="model the others are scored against")
+    p.add_argument("--overwrite", action="store_true", help="recompute instead of reading the cache")
+    p.add_argument(
+        "--conformal",
+        action="store_true",
+        help="also score a copy of each model with intervals rebuilt from its own past errors",
+    )
+    p.set_defaults(func=cmd_backtest)
 
     p = sub.add_parser("dashboard", help="write the data file the interactive dashboard reads")
     p.add_argument("config")

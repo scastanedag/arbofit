@@ -79,6 +79,17 @@ series you have already shaped yourself.
     value: tmean
 ```
 
+```yaml
+  weekly_history:
+    path: data/weekly_cases.csv
+    date: week_start
+    value: cases
+```
+
+`weekly_history` is what `arbofit backtest` scores forecasters on: several years of weekly
+counts, zeros included. The season's own `reports` describe one outbreak, which is one number to
+score a forecaster with.
+
 `history` is what `arbofit multiseason` fits, one row per year. Years with no local cases carry
 real information and should be included.
 

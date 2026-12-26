@@ -13,13 +13,14 @@ anywhere, and everything specific to a place lives in one configuration file. Ar
 sit a command-line tool, a reproducible workflow and two dashboards for people who have to decide
 something.
 
-It answers four questions:
+It answers five questions:
 
 1. What was the transmission potential of this outbreak, and when did control bring it under one?
 2. How many infections were there, given that surveillance sees a fraction of them?
 3. What would have changed the outcome: earlier control, stronger control, fewer importations, a
    cooler season?
 4. What is the risk next year, in which weeks, and how does it accumulate over a decade?
+5. Given years of weekly counts, can the coming weeks be forecast at all, and by what?
 
 ## What you need
 
@@ -118,6 +119,7 @@ failure this command exists to prevent.
 | `multiseason` | Fit every year in the history table at once | Hours |
 | `project` | Stochastic projections of the seasons ahead | Minutes to hours |
 | `figures` | The fit, R_T(t) and the counterfactuals in one figure | Seconds |
+| `backtest` | Score forecasters against each other on the weekly history | Minutes to an hour |
 | `dashboard` | One self-contained HTML file with the model inside it | A minute |
 | `run` | Everything except the multi-season fit and the projections | An hour |
 
@@ -126,6 +128,18 @@ the configuration as it was read, the seeds, and a checksum of every input file.
 
 `run` stops where `fit` stops. A fit that does not converge exits with code 2, so the summaries
 are never produced from a chain that has not mixed.
+
+## Forecasting, and scoring the forecast
+
+`arbofit backtest` runs seven forecasters over a weekly case series by rolling origin: at each
+origin a model sees only the weeks before it and predicts 1, 2, 4, 8 and 12 weeks ahead. They are
+scored with the weighted interval score, with coverage and with the probability integral
+transform, and ranked against persistence.
+
+The forecasters are a naive baseline, a seasonal baseline, SARIMA, a negative-binomial GLM, a
+time-series SIR, a renewal projection and a random forest on weekly growth. They need nothing
+heavier than scikit-learn. [docs/backtesting.md](docs/backtesting.md) explains how to read the
+table and why rolling origin is the only comparison worth making.
 
 ## What the model is
 
@@ -198,6 +212,7 @@ instead of gridded and it can run a projection on demand, at the cost of a Pytho
 - [docs/study-file.md](docs/study-file.md): every field of the study file.
 - [docs/model.md](docs/model.md): the equations and where they are implemented.
 - [docs/outputs.md](docs/outputs.md): what each output file contains.
+- [docs/backtesting.md](docs/backtesting.md): scoring forecasters on a weekly series.
 - [docs/dashboard.md](docs/dashboard.md): both dashboards, and how to share them.
 
 ## Citing this

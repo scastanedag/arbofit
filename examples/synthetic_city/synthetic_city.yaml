@@ -67,6 +67,13 @@ data:
     value: imported_cases
     daily: true
 
+  # Every week of all thirteen years, which is what 'arbofit backtest' scores forecasters on.
+  # One season of reports describes one outbreak; a forecaster needs years of weeks.
+  weekly_history:
+    path: data/weekly_cases.csv
+    date: week_start
+    value: cases
+
   # Thirteen seasons of counts, which is what 'arbofit multiseason' fits. The twelve quiet years
   # are the argument: the city imported infections every one of them and nothing took hold.
   history:
