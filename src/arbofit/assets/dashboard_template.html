@@ -26,6 +26,9 @@
     --panel: #f7f7f7;
     --edge: #e0e0e0;
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 6px 18px rgba(0, 0, 0, 0.05);
+    --map0: #eef4fa; --map1: #cfe3f1; --map2: #9ec8e4;
+    --map3: #5fa4d0; --map4: #2a7cb8; --map5: #0a4f80;
+    --map-missing: #ededed; --map-edge: #ffffff;
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
@@ -35,6 +38,9 @@
       --ink: #f2f2f2; --ink2: #c4c4c4; --gray: #8a8a8a; --grid: #2e2e2e;
       --paper: #141414; --panel: #1d1d1d; --edge: #323232;
       --shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 6px 18px rgba(0, 0, 0, 0.45);
+      --map0: #1b2a36; --map1: #22465e; --map2: #2d6388;
+      --map3: #3a85b4; --map4: #5aa6d2; --map5: #8fc6e8;
+      --map-missing: #242424; --map-edge: #141414;
     }
   }
   * { box-sizing: border-box; }
@@ -81,6 +87,7 @@
   figure { margin: 0 0 20px; position: relative; }
   figcaption { font-size: 12.5px; color: var(--ink2); margin-top: 7px; max-width: 86ch; }
   svg { display: block; width: 100%; height: auto; overflow: hidden; }
+  #chart-geography { max-height: 560px; }
   .axis text { font-size: 10.5px; fill: var(--ink2); font-variant-numeric: tabular-nums; }
   .axis line { stroke: var(--grid); }
   .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; margin: 2px 0 8px; color: var(--ink2); }
@@ -178,6 +185,7 @@
     <button class="tab" role="tab" aria-selected="false" data-view="ahead">The seasons ahead</button>
     <button class="tab" role="tab" aria-selected="false" data-view="forecast">Can it be forecast?</button>
     <button class="tab" role="tab" aria-selected="false" data-view="thermal">Temperature</button>
+    <button class="tab" role="tab" aria-selected="false" data-view="geography">Where</button>
   </div>
 
   <!-- ---------------------------------------------------------------- what if -->
@@ -295,6 +303,23 @@
       before any case is seen, and the fit only decides how high the curve sits.
     </div>
     <div id="thermal-table"></div>
+  </section>
+
+  <section id="view-geography" hidden>
+    <p class="lead" id="lead-geography"></p>
+    <div class="controls" id="geo-controls">
+      <label>Show
+        <select id="geo-layer"></select>
+      </label>
+    </div>
+    <div class="kpis" id="kpis-geography"></div>
+    <figure>
+      <svg id="chart-geography" role="img" aria-label="Map"></svg>
+      <div class="readout" id="read-geography"></div>
+      <figcaption id="cap-geography"></figcaption>
+    </figure>
+    <div class="note" id="note-geography"></div>
+    <div id="geography-table"></div>
   </section>
 
   <footer>
@@ -1180,8 +1205,163 @@ document.getElementById("reset").addEventListener("click", () => {
   sliders.temp.value = AX.temperature.indexOf(0);
   drawWhatIf();
 });
+
+/* ---------------------------------------------------------------- where */
+// A choropleth of whatever areal units the bundle carries. The paths arrive already projected
+// and already written as SVG path strings, so this only has to pick colours, draw and explain.
+function geoRamp() {
+  const s = getComputedStyle(document.documentElement);
+  return [0, 1, 2, 3, 4, 5].map(i => s.getPropertyValue("--map" + i).trim());
+}
+function geoVar(name) {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+}
+
+function geoColour(v, lo, hi, logScale, ramp) {
+  const GEO_RAMP = ramp;
+  if (v === null || v === undefined || Number.isNaN(v)) return null;
+  let f;
+  if (logScale) {
+    const s = x => Math.log10(1 + Math.max(x, 0) / Math.max(lo > 0 ? lo : 0.1, 1e-9));
+    f = s(hi) > 0 ? s(v) / s(hi) : 0;
+  } else {
+    f = hi > lo ? (v - lo) / (hi - lo) : 0;
+  }
+  f = Math.min(Math.max(f, 0), 1);
+  const i = Math.min(Math.floor(f * (GEO_RAMP.length - 1)), GEO_RAMP.length - 2);
+  return GEO_RAMP[f >= 1 ? GEO_RAMP.length - 1 : i + (f * (GEO_RAMP.length - 1) - i > 0.5 ? 1 : 0)];
+}
+
+function drawGeography() {
+  const svg = document.getElementById("chart-geography");
+  const lead = document.getElementById("lead-geography");
+  const note = document.getElementById("note-geography");
+  const kpis = document.getElementById("kpis-geography");
+  const sel = document.getElementById("geo-layer");
+  clear(svg);
+  kpis.innerHTML = "";
+  document.getElementById("geography-table").innerHTML = "";
+  if (!DATA.geography) {
+    document.getElementById("geo-controls").hidden = true;
+    lead.textContent = "No map in this bundle.";
+    note.textContent = "A study file with areal boundaries produces one; see the dashboard "
+      + "documentation for the format.";
+    return;
+  }
+  const g = DATA.geography;
+  document.getElementById("geo-controls").hidden = g.layers.length < 2;
+
+  if (!sel.options.length) {
+    g.layers.forEach((L, i) => {
+      const o = document.createElement("option");
+      o.value = String(i);
+      o.textContent = L.label;
+      sel.appendChild(o);
+    });
+    sel.addEventListener("change", drawGeography);
+  }
+  const L = g.layers[Number(sel.value || 0)];
+  const vals = Object.values(L.values).filter(v => v !== null && !Number.isNaN(v));
+  const lo = L.min !== undefined ? L.min : Math.min(...vals);
+  const hi = L.max !== undefined ? L.max : Math.max(...vals);
+  const logScale = L.scale === "symlog";
+
+  svg.setAttribute("viewBox", `0 0 ${g.width} ${g.height + 54}`);
+  svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
+  const RAMP = geoRamp(), EDGE = geoVar("--map-edge"), MISSING = geoVar("--map-missing");
+  const shapes = {};
+  Object.keys(g.paths).forEach(key => {
+    const v = L.values[key];
+    const path = el("path", {
+      d: g.paths[key],
+      fill: geoColour(v, lo, hi, logScale, RAMP) || MISSING,
+      stroke: EDGE,
+      "stroke-width": 0.6,
+    }, svg);
+    path.style.cursor = "default";
+    shapes[key] = path;
+  });
+  (g.outline.keys || []).forEach(key => {
+    if (g.paths[key]) {
+      el("path", { d: g.paths[key], fill: "none", stroke: geoVar("--vermilion"), "stroke-width": 1.8 }, svg);
+    }
+  });
+
+  // legend: six blocks of the ramp, labelled at its ends and middle
+  const lw = Math.min(220, g.width * 0.42), lx = 8, ly = g.height + 16;
+  RAMP.forEach((c, i) => {
+    el("rect", { x: lx + (i * lw) / RAMP.length, y: ly, width: lw / RAMP.length,
+                 height: 9, fill: c }, svg);
+  });
+  [[lo, lx], [hi, lx + lw]].forEach(([v, x], i) => {
+    const txt = el("text", { x: x, y: ly + 22, "text-anchor": i ? "end" : "start",
+                             class: "axis" }, svg);
+    txt.textContent = fmt(v, v < 10 ? 1 : 0);
+  });
+  const cap = el("text", { x: lx + lw + 16, y: ly + 8, class: "axis" }, svg);
+  cap.textContent = L.label + (logScale ? "  (log scale)" : "");
+  if (g.outline.label) {
+    const o = el("text", { x: lx + lw + 16, y: ly + 22, class: "axis" }, svg);
+    o.setAttribute("fill", geoVar("--vermilion"));
+    o.textContent = "outlined: " + g.outline.label;
+  }
+  if (g.scale_bar) {
+    // Top left of the map. Below the frame it collides with the legend caption, and at the
+    // bottom it lands on the Keys.
+    const sy = 20;
+    el("line", { x1: lx, y1: sy, x2: lx + g.scale_bar.px, y2: sy,
+                 stroke: geoVar("--ink2"), "stroke-width": 1.4 }, svg);
+    const sb = el("text", { x: lx, y: sy - 4, class: "axis" }, svg);
+    sb.textContent = g.scale_bar.km + " km";
+  }
+
+  // hover: the unit under the pointer, with every layer's value for it
+  const read = document.getElementById("read-geography");
+  read.hidden = true;
+  Object.keys(shapes).forEach(key => {
+    const path = shapes[key];
+    path.addEventListener("mouseenter", () => {
+      path.setAttribute("stroke", geoVar("--ink"));
+      path.setAttribute("stroke-width", 1.4);
+      const rows = g.layers.map(Ly => {
+        const v = Ly.values[key];
+        const shown = v === null || v === undefined ? "no value" : fmt(v, v < 10 ? 2 : 0) + (Ly.unit ? " " + Ly.unit : "");
+        return `<div class="row"><b>${shown}</b><span>${Ly.label}</span></div>`;
+      });
+      const extra = g.facts[key] || {};
+      Object.keys(extra).forEach(k => {
+        rows.push(`<div class="row"><b>${extra[k]}</b><span>${k}</span></div>`);
+      });
+      read.innerHTML = `<div class="head">${g.names[key] || key}</div>` + rows.join("");
+      read.hidden = false;
+    });
+    path.addEventListener("mouseleave", () => {
+      path.setAttribute("stroke", EDGE);
+      path.setAttribute("stroke-width", 0.6);
+      read.hidden = true;
+    });
+  });
+
+  lead.textContent = g.lead || "";
+  note.textContent = g.note || "";
+  (g.kpis || []).forEach(k => kpis.appendChild(kpi(k.label, k.value, k.detail)));
+
+  // the same numbers as a table, so nothing lives only under the pointer
+  const keys = Object.keys(g.paths).filter(k => L.values[k] !== null && L.values[k] !== undefined);
+  keys.sort((a, b) => L.values[b] - L.values[a]);
+  if (keys.length) {
+    const rows = keys.slice(0, 15).map(k =>
+      `<tr><td>${g.names[k] || k}</td><td class="num">${fmt(L.values[k], L.values[k] < 10 ? 2 : 0)}</td></tr>`);
+    document.getElementById("geography-table").innerHTML =
+      `<details><summary>The ${Math.min(15, keys.length)} highest, as a table</summary>`
+      + `<table><thead><tr><th>Area</th><th class="num">${L.label}</th></tr></thead>`
+      + `<tbody>${rows.join("")}</tbody></table></details>`;
+  }
+  document.getElementById("cap-geography").textContent = g.caption || "";
+}
+
 const DRAW = { whatif: drawWhatIf, season: drawSeason, ahead: drawAhead,
-               forecast: drawForecast, thermal: drawThermal };
+               forecast: drawForecast, thermal: drawThermal, geography: drawGeography };
 let VIEW = "whatif";
 document.querySelectorAll(".tab").forEach(tab => {
   tab.addEventListener("click", () => {

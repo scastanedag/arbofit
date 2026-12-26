@@ -41,7 +41,7 @@ multiplication: what survives control is 1 - theta, and doing it twice over leav
 the response is fixed by the laboratory curves, so a warmer season does not simply mean a larger
 one: past the optimum, warming reduces transmission.
 
-### The five tabs
+### The tabs
 
 *What if* is the sliders and the curve they produce, against the season as fitted.
 
@@ -124,3 +124,37 @@ arbofit dashboard my_study.yaml      # picks up everything written above
 
 The dashboard command reads whatever the earlier commands left in `output_dir` and folds it in.
 Run it last, and run it again after anything changes.
+
+## The map
+
+A study with areal boundaries gets a sixth tab. `arbofit.dashboard.geography` turns rings of
+longitude and latitude into SVG paths and takes any number of value layers, which the viewer
+switches between:
+
+```python
+from arbofit import dashboard as dash
+
+payload["geography"] = dash.geography(
+    features={"north": [[(lon, lat), ...]], "south": [[...]]},   # rings per unit
+    layers=[
+        {"id": "incidence", "label": "Cases per 100 000", "values": {"north": 12.4, "south": 0.0},
+         "unit": "per 100 000", "scale": "symlog"},
+        {"id": "season", "label": "Days above half-maximum suitability",
+         "values": {"north": 180, "south": 145}},
+    ],
+    names={"north": "North district", "south": "South district"},
+    outline={"keys": ["north"], "label": "most likely cluster"},
+    facts={"north": {"residents": "48,000"}},
+)
+```
+
+Three things are decided for you because getting them wrong is the usual way a choropleth
+misleads. The rings are projected to an equal-area conic before they become paths, so two units
+that cover the same ground cover the same pixels; a map drawn in raw degrees shrinks the
+northern ones and the eye weighs them accordingly. Magnitude gets one hue from light to dark,
+never a rainbow, with a separate ramp for dark mode so the page does not turn into a lamp. And a
+unit with no value keeps its boundary in the missing colour rather than disappearing, because a
+hole in a map reads as absent data and not as a zero.
+
+Everything under the pointer is also in a table below the map, so no number lives only in a
+hover.

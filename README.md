@@ -201,9 +201,10 @@ department. Four sliders move transmission, the timing and strength of the respo
 temperature; the curve and the totals follow. Behind it are 2025 runs of the model, one per
 combination, so the numbers are the model's rather than an interpolation.
 
-Five tabs: the sliders, the fit with its posterior predictive interval and R_T(t), the
+Six tabs: the sliders, the fit with its posterior predictive interval and R_T(t), the
 projections under a climate, an importation level and a response you pick, the forecasting
-benchmark when one has been run, and the thermal curve the model rests on. Every chart carries a
+benchmark when one has been run, the thermal curve the model rests on, and a map when the study
+carries areal boundaries. Every chart carries a
 crosshair readout, and every number in one is also in a table on the page. The command picks up
 whatever `scenarios`, `project` and `backtest` left in the output folder, so run it last.
 

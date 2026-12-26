@@ -175,6 +175,92 @@ def thermal_curve(lo: float = 12.0, hi: float = 40.0, step: float = 0.2) -> dict
     }
 
 
+# ------------------------------------------------------------------------------------- geography
+# Albers equal area, parameters chosen per call. A choropleth of rates drawn in degrees overstates
+# east-west distances away from the equator and, worse, distorts the areas the eye uses to weigh
+# the classes, so the rings are projected before they become paths.
+def _albers(lon, lat, lat0, lon0, lat1, lat2):
+    lon, lat = np.radians(lon), np.radians(lat)
+    p1, p2, l0, f0 = np.radians([lat1, lat2, lon0, lat0])
+    n = 0.5 * (np.sin(p1) + np.sin(p2))
+    c = np.cos(p1) ** 2 + 2 * n * np.sin(p1)
+    rho = np.sqrt(c - 2 * n * np.sin(lat)) / n
+    rho0 = np.sqrt(c - 2 * n * np.sin(f0)) / n
+    theta = n * (lon - l0)
+    return rho * np.sin(theta), rho0 - rho * np.cos(theta)
+
+
+def geography(
+    features: dict[str, list],
+    layers: list[dict],
+    *,
+    names: dict | None = None,
+    outline: dict | None = None,
+    facts: dict | None = None,
+    note: str = "",
+    width: float = 640.0,
+    standard_parallels: tuple[float, float] | None = None,
+) -> dict:
+    """A choropleth for the dashboard, as SVG paths and one or more value layers.
+
+    ``features`` maps a key to a list of rings, each ring a sequence of (longitude, latitude).
+    ``layers`` is a list of {id, label, values, unit, scale}, where ``scale`` is "linear" or
+    "symlog"; the viewer switches between them. ``outline`` marks a subset, which is how a
+    cluster or a set of affected units is shown on top of the fill. ``facts`` carries whatever
+    should appear when the pointer is over a unit.
+
+    The paths are built here rather than in the page so that the browser receives numbers it can
+    draw directly, which keeps a self-contained file small enough to email.
+    """
+    lats = [pt[1] for rings in features.values() for ring in rings for pt in ring]
+    lons = [pt[0] for rings in features.values() for ring in rings for pt in ring]
+    lat0, lon0 = min(lats), (min(lons) + max(lons)) / 2
+    p1, p2 = standard_parallels or (
+        min(lats) + 0.25 * (max(lats) - min(lats)),
+        min(lats) + 0.75 * (max(lats) - min(lats)),
+    )
+
+    projected = {}
+    for key, rings in features.items():
+        out = []
+        for ring in rings:
+            a = np.asarray(ring, float)
+            x, y = _albers(a[:, 0], a[:, 1], lat0, lon0, p1, p2)
+            out.append(np.c_[x, y])
+        projected[key] = out
+
+    xs = np.concatenate([r[:, 0] for rings in projected.values() for r in rings])
+    ys = np.concatenate([r[:, 1] for rings in projected.values() for r in rings])
+    span_x, span_y = float(np.ptp(xs)), float(np.ptp(ys))
+    scale = width / span_x
+    height = round(span_y * scale, 1)
+
+    paths = {}
+    for key, rings in projected.items():
+        d = []
+        for r in rings:
+            px = (r[:, 0] - xs.min()) * scale
+            py = (ys.max() - r[:, 1]) * scale  # SVG y grows downwards
+            d.append("M" + "L".join(f"{a:.1f},{b:.1f}" for a, b in zip(px, py, strict=True)) + "Z")
+        paths[key] = "".join(d)
+
+    # One kilometre in projection units is one over the earth's radius near the parallels.
+    km_per_unit = 6371.0
+    bar_km = next(k for k in (500, 200, 100, 50, 20, 10, 5) if k / km_per_unit * scale < width * 0.22)
+
+    return {
+        "paths": paths,
+        "width": round(width, 1),
+        "height": height,
+        "names": names or {},
+        "facts": facts or {},
+        "outline": outline or {},
+        "layers": layers,
+        "scale_bar": {"km": bar_km, "px": round(bar_km / km_per_unit * scale, 1)},
+        "note": note,
+    }
+
+
 def build(study: Study, chain: np.ndarray, median: np.ndarray, extras: dict | None = None) -> dict:
     """Everything the dashboard needs, in one object."""
     labels, _, observed = study.report_series()
