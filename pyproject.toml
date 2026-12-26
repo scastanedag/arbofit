@@ -1,0 +1,69 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "arbofit"
+version = "1.0.0"
+description = "Fit a temperature-driven transmission model to local arbovirus case reports, then project what the next seasons could bring"
+readme = "README.md"
+requires-python = ">=3.12"
+license = { text = "MIT" }
+authors = [{ name = "Sergio Castaneda" }]
+keywords = ["dengue", "arbovirus", "epidemiology", "transmission model", "outbreak", "Aedes aegypti"]
+classifiers = [
+    "Intended Audience :: Science/Research",
+    "Topic :: Scientific/Engineering :: Bio-Informatics",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+]
+dependencies = [
+    "numpy>=1.26",
+    "pandas>=2.1",
+    "scipy>=1.11",
+    "matplotlib>=3.8",
+    "numba>=0.59",
+    "emcee>=3.1",
+    # ArviZ is pinned to the minor version this was written against: its summary and
+    # leave-one-out interfaces have changed names more than once, and a tool that reports
+    # convergence diagnostics cannot afford to find that out at run time.
+    "arviz>=1.3,<1.4",
+    "h5py>=3.10",
+    "pyyaml>=6.0",
+    "sympy>=1.12",
+]
+
+[project.optional-dependencies]
+dashboard = ["streamlit>=1.36"]
+dev = ["pytest>=8.0", "ruff>=0.6"]
+
+[project.scripts]
+arbofit = "arbofit.cli:main"
+
+[project.urls]
+Source = "https://github.com/scastanedag/arbofit"
+Issues = "https://github.com/scastanedag/arbofit/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+arbofit = ["assets/*.html"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "NPY"]
+ignore = ["E741"]
+
+[tool.ruff.lint.per-file-ignores]
+# The numba-compiled kernel can only use the legacy numpy random API: Generator objects cannot
+# cross into nopython mode. Reproducibility comes from seeding that API per work unit instead.
+"src/arbofit/mechanistic/stochastic.py" = ["NPY002"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = ["ignore::DeprecationWarning"]

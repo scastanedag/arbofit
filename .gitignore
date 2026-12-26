@@ -1,0 +1,33 @@
+# Outputs. Every study writes into its own output_dir; none of it belongs in the repository.
+examples/*/output/
+nextflow_results/
+work/
+.nextflow*
+results/
+figures/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.venv/
+venv/
+
+# Generated example data: make_data.py writes it in seconds and it would otherwise drift out of
+# step with the generator that is the real source.
+examples/synthetic_city/data/
+
+# Editors and systems
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# Anything with a credential in it, by habit rather than because this package reads one
+.env
+*.pem
+*.key

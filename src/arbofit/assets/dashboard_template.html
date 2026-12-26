@@ -1,0 +1,612 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>arbofit dashboard</title>
+<style>
+  /* The palette is the Okabe-Ito set the figures use, so a screenshot of this page and a panel of
+     the paper sit beside each other without clashing. Every pair carries enough contrast to read
+     in greyscale and to survive the common forms of colour blindness. */
+  :root {
+    --blue: #0072B2;
+    --vermilion: #D55E00;
+    --green: #009E73;
+    --orange: #E69F00;
+    --purple: #CC79A7;
+    --sky: #56B4E9;
+    --ink: #111111;
+    --ink2: #4d4d4d;
+    --gray: #9a9a9a;
+    --grid: #e8e8e8;
+    --paper: #ffffff;
+    --panel: #f7f7f7;
+    --edge: #e0e0e0;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --ink: #f2f2f2; --ink2: #c4c4c4; --gray: #8a8a8a; --grid: #2e2e2e;
+      --paper: #141414; --panel: #1d1d1d; --edge: #323232;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 24px 16px 64px;
+    background: var(--paper); color: var(--ink);
+    font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-variant-numeric: tabular-nums;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; }
+  header { border-bottom: 1px solid var(--edge); padding-bottom: 14px; margin-bottom: 22px; }
+  h1 { font-size: 22px; margin: 0 0 4px; font-weight: 650; letter-spacing: -0.01em; }
+  h2 { font-size: 15px; margin: 0 0 10px; font-weight: 600; }
+  .sub { color: var(--ink2); font-size: 13.5px; }
+  .grid2 { display: grid; grid-template-columns: 320px 1fr; gap: 22px; align-items: start; }
+  @media (max-width: 860px) { .grid2 { grid-template-columns: 1fr; } }
+  .panel { background: var(--panel); border: 1px solid var(--edge); border-radius: 10px; padding: 16px; }
+  .control { margin-bottom: 18px; }
+  .control:last-child { margin-bottom: 4px; }
+  .control label { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 6px; }
+  .control .val { font-weight: 650; color: var(--blue); }
+  input[type=range] { width: 100%; accent-color: var(--blue); }
+  .hint { font-size: 11.5px; color: var(--gray); margin-top: 4px; }
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 18px; }
+  @media (max-width: 720px) { .kpis { grid-template-columns: repeat(2, 1fr); } }
+  .kpi { background: var(--panel); border: 1px solid var(--edge); border-radius: 10px; padding: 12px 14px; }
+  .kpi .n { font-size: 25px; font-weight: 650; line-height: 1.15; letter-spacing: -0.02em; }
+  .kpi .l { font-size: 11.5px; color: var(--ink2); text-transform: uppercase; letter-spacing: 0.04em; }
+  .kpi .d { font-size: 12px; margin-top: 2px; }
+  .up { color: var(--vermilion); } .down { color: var(--green); } .flat { color: var(--gray); }
+  figure { margin: 0 0 20px; }
+  figcaption { font-size: 12.5px; color: var(--ink2); margin-top: 7px; }
+  svg { display: block; width: 100%; height: auto; overflow: visible; }
+  .axis text { font-size: 10.5px; fill: var(--ink2); }
+  .axis line, .axis path { stroke: var(--grid); }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; margin: 2px 0 8px; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .swatch { width: 13px; height: 3px; border-radius: 2px; display: inline-block; }
+  table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
+  th, td { text-align: right; padding: 5px 8px; border-bottom: 1px solid var(--edge); }
+  th:first-child, td:first-child { text-align: left; }
+  th { font-weight: 600; color: var(--ink2); }
+  .btn {
+    font: inherit; font-size: 12.5px; padding: 5px 11px; border-radius: 7px;
+    border: 1px solid var(--edge); background: var(--paper); color: var(--ink); cursor: pointer;
+  }
+  .btn:hover { border-color: var(--blue); color: var(--blue); }
+  .note { font-size: 12.5px; color: var(--ink2); background: var(--panel);
+          border-left: 3px solid var(--orange); border-radius: 0 8px 8px 0; padding: 10px 14px; margin: 18px 0; }
+  details.guide { background: var(--panel); border: 1px solid var(--edge); border-radius: 10px;
+                  padding: 10px 16px; margin-bottom: 18px; }
+  details.guide summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+  details.guide summary::marker { color: var(--blue); }
+  .guide-body { font-size: 13.5px; color: var(--ink2); max-width: 78ch; }
+  .guide-body p { margin: 10px 0; }
+  .guide-body strong { color: var(--ink); }
+  .guide-body .caveat { border-left: 3px solid var(--orange); padding-left: 12px; }
+  .tabs { display: flex; gap: 6px; margin-bottom: 14px; flex-wrap: wrap; }
+  .tab { font: inherit; font-size: 13px; padding: 6px 13px; border-radius: 999px; cursor: pointer;
+         border: 1px solid var(--edge); background: var(--paper); color: var(--ink2); }
+  .tab[aria-selected="true"] { background: var(--blue); border-color: var(--blue); color: #fff; font-weight: 600; }
+  footer { margin-top: 40px; padding-top: 14px; border-top: 1px solid var(--edge);
+           font-size: 12px; color: var(--gray); }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1 id="title">arbofit</h1>
+    <div class="sub" id="subtitle"></div>
+  </header>
+
+  <details class="guide" id="guide">
+    <summary>How to read this page</summary>
+    <div class="guide-body">
+      <p>
+        This page holds a transmission model of the outbreak above: a set of equations for how the
+        virus passes between people and mosquitoes, with the mosquito side driven by temperature
+        through measurements made in a laboratory. The model was fitted to the reported cases, so
+        it reproduces what happened, and it can then be asked what would have happened instead.
+      </p>
+      <p>
+        <strong>What if</strong> is the part to start with. Each slider changes one thing: how
+        easily the virus spread, when the response reached the field, how strong it was, and how
+        warm the season was. The curve and the four numbers above it follow. Every combination
+        was computed in advance by running the model, so what you see is the model's answer and
+        not a guess drawn between two points.
+      </p>
+      <p>
+        <strong>The season as it was</strong> shows the fit against the cases that were actually
+        reported, which is how to judge whether the model deserves to be believed on the other
+        tabs. <strong>The seasons ahead</strong> asks what the next years could bring.
+        <strong>Temperature</strong> shows the curve the whole model rests on.
+      </p>
+      <p class="caveat">
+        The sliders show what the fitted model implies, which is a way of testing how much each
+        factor mattered. They are not a forecast, and settings far from what happened should be
+        read as a direction rather than a number. Nothing on this page is sent anywhere: it runs
+        entirely in your browser, with no connection to the internet.
+      </p>
+    </div>
+  </details>
+
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" aria-selected="true" data-view="whatif">What if</button>
+    <button class="tab" role="tab" aria-selected="false" data-view="season">The season as it was</button>
+    <button class="tab" role="tab" aria-selected="false" data-view="ahead">The seasons ahead</button>
+    <button class="tab" role="tab" aria-selected="false" data-view="thermal">Temperature</button>
+  </div>
+
+  <!-- ---------------------------------------------------------------- what if -->
+  <section id="view-whatif">
+    <div class="grid2">
+      <div class="panel">
+        <h2>Move one thing at a time</h2>
+        <div class="control">
+          <label for="s-trans">Transmission potential <span class="val" id="v-trans"></span></label>
+          <input type="range" id="s-trans" min="0" max="8" step="1" value="4">
+          <div class="hint">A multiplier on the fitted R<sub>T,max</sub>. Everything else held fixed.</div>
+        </div>
+        <div class="control">
+          <label for="s-timing">Response timing <span class="val" id="v-timing"></span></label>
+          <input type="range" id="s-timing" min="0" max="8" step="1" value="4">
+          <div class="hint">When vector control reaches full effect, against when it actually did.</div>
+        </div>
+        <div class="control">
+          <label for="s-strength">Response strength <span class="val" id="v-strength"></span></label>
+          <input type="range" id="s-strength" min="0" max="4" step="1" value="2">
+          <div class="hint">0 removes control entirely; 2 applies the observed response twice over.</div>
+        </div>
+        <div class="control">
+          <label for="s-temp">Temperature <span class="val" id="v-temp"></span></label>
+          <input type="range" id="s-temp" min="0" max="4" step="1" value="1">
+          <div class="hint">The whole season shifted, which is what a warmer year looks like here.</div>
+        </div>
+        <button class="btn" id="reset">Back to what happened</button>
+      </div>
+
+      <div>
+        <div class="kpis">
+          <div class="kpi"><div class="l">Cases over the season</div><div class="n" id="k-total">&mdash;</div>
+            <div class="d" id="k-change"></div></div>
+          <div class="kpi"><div class="l">Peak week</div><div class="n" id="k-peak">&mdash;</div>
+            <div class="d" id="k-peakd"></div></div>
+          <div class="kpi"><div class="l">Peak week size</div><div class="n" id="k-peakn">&mdash;</div>
+            <div class="d">cases in that week</div></div>
+          <div class="kpi"><div class="l">Infections</div><div class="n" id="k-attack">&mdash;</div>
+            <div class="d">of the population</div></div>
+        </div>
+        <figure>
+          <div class="legend">
+            <span><i class="swatch" style="background:var(--ink)"></i>reported</span>
+            <span><i class="swatch" style="background:var(--gray)"></i>the season as fitted</span>
+            <span><i class="swatch" style="background:var(--blue)"></i>with your settings</span>
+          </div>
+          <svg id="chart-whatif" viewBox="0 0 720 300" role="img" aria-label="Weekly cases under the chosen settings"></svg>
+          <figcaption id="cap-whatif"></figcaption>
+        </figure>
+        <div class="note" id="insight"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ---------------------------------------------------------------- the season -->
+  <section id="view-season" hidden>
+    <figure>
+      <div class="legend">
+        <span><i class="swatch" style="background:var(--ink)"></i>reported</span>
+        <span><i class="swatch" style="background:var(--blue)"></i>expected, with 95% interval</span>
+      </div>
+      <svg id="chart-fit" viewBox="0 0 720 280" role="img" aria-label="Observed and expected reports"></svg>
+      <figcaption>Every report the model was fitted to, against what it expected. A model that
+        misses the observed points here cannot be trusted on anything else in this dashboard.</figcaption>
+    </figure>
+    <figure>
+      <svg id="chart-rt" viewBox="0 0 720 240" role="img" aria-label="Type reproduction number over the season"></svg>
+      <figcaption>The type reproduction number R<sub>T</sub>(t): how many human infections follow
+        one infection, through a whole mosquito generation, at that day's temperature and control.
+        Above the dashed line the epidemic grows, below it the epidemic dies out.</figcaption>
+    </figure>
+    <div id="counterfactuals"></div>
+  </section>
+
+  <!-- ---------------------------------------------------------------- ahead -->
+  <section id="view-ahead" hidden>
+    <div id="ahead-body"></div>
+  </section>
+
+  <!-- ---------------------------------------------------------------- thermal -->
+  <section id="view-thermal" hidden>
+    <figure>
+      <svg id="chart-thermal" viewBox="0 0 720 300" role="img" aria-label="Transmission potential against temperature"></svg>
+      <figcaption id="cap-thermal"></figcaption>
+    </figure>
+    <div class="note">
+      The curve comes from laboratory measurements of <em>Aedes aegypti</em> and the dengue virus:
+      biting rate, the two transmission probabilities, the extrinsic incubation period, adult
+      lifespan and the per-mosquito production of new adults, each a function of temperature. None
+      of it was fitted to the case data. That is the point: the shape of the season is predicted
+      before any case is seen, and the fit only decides how high the curve sits.
+    </div>
+  </section>
+
+  <footer>
+    Built with <code>arbofit dashboard</code>. Every curve on this page is the model run at the
+    posterior median, so the sliders show what the fitted model implies, not how certain it is.
+    The uncertainty lives in the fitted panel and in the projections.
+    <span id="built"></span>
+  </footer>
+</div>
+
+<script id="arbofit-data" type="application/json">/*__ARBOFIT_DATA__*/</script>
+<script>
+"use strict";
+const DATA = JSON.parse(document.getElementById("arbofit-data").textContent);
+const AX = DATA.grid.axes;
+const NW = DATA.grid.n_weeks;
+
+/* ---------------------------------------------------------------- small SVG helpers.
+   Charts are drawn by hand rather than with a library: the page has to open from a file on a
+   machine with no network, and a chart library is the one dependency that would break that. */
+const SVGNS = "http://www.w3.org/2000/svg";
+function el(name, attrs, parent) {
+  const node = document.createElementNS(SVGNS, name);
+  for (const k in attrs) node.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(node);
+  return node;
+}
+function clear(svg) { while (svg.firstChild) svg.removeChild(svg.firstChild); }
+function scale(d0, d1, r0, r1) {
+  const span = (d1 - d0) || 1;
+  return v => r0 + (v - d0) / span * (r1 - r0);
+}
+function nice(max) {
+  if (max <= 0) return 1;
+  const p = Math.pow(10, Math.floor(Math.log10(max)));
+  for (const m of [1, 1.5, 2, 2.5, 3, 4, 5, 7.5, 10]) if (m * p >= max) return m * p;
+  return 10 * p;
+}
+function axes(svg, x, y, xmax, ymax, pad, xlabel, ylabel, xticks) {
+  const g = el("g", { class: "axis" }, svg);
+  const w = svg.viewBox.baseVal.width, h = svg.viewBox.baseVal.height;
+  const ticks = 5;
+  for (let i = 0; i <= ticks; i++) {
+    const v = ymax * i / ticks, yy = y(v);
+    el("line", { x1: pad.l, x2: w - pad.r, y1: yy, y2: yy, stroke: "var(--grid)" }, g);
+    const t = el("text", { x: pad.l - 7, y: yy + 3.5, "text-anchor": "end" }, g);
+    t.textContent = v >= 1000 ? (v / 1000) + "k" : (Math.round(v * 100) / 100);
+  }
+  (xticks || []).forEach(([v, label]) => {
+    const xx = x(v);
+    el("line", { x1: xx, x2: xx, y1: h - pad.b, y2: h - pad.b + 4, stroke: "var(--gray)" }, g);
+    const t = el("text", { x: xx, y: h - pad.b + 16, "text-anchor": "middle" }, g);
+    t.textContent = label;
+  });
+  if (xlabel) {
+    const t = el("text", { x: (pad.l + w - pad.r) / 2, y: h - 2, "text-anchor": "middle" }, g);
+    t.textContent = xlabel;
+  }
+  if (ylabel) {
+    const t = el("text", { x: 12, y: (pad.t + h - pad.b) / 2, "text-anchor": "middle",
+                           transform: `rotate(-90 12 ${(pad.t + h - pad.b) / 2})` }, g);
+    t.textContent = ylabel;
+  }
+}
+function path(svg, xs, ys, x, y, colour, width, dash) {
+  let d = "";
+  for (let i = 0; i < xs.length; i++) d += (i ? "L" : "M") + x(xs[i]).toFixed(2) + " " + y(ys[i]).toFixed(2);
+  return el("path", { d, fill: "none", stroke: colour, "stroke-width": width || 2,
+                      "stroke-linejoin": "round", "stroke-dasharray": dash || "none" }, svg);
+}
+function band(svg, xs, lo, hi, x, y, colour, alpha) {
+  let d = "";
+  for (let i = 0; i < xs.length; i++) d += (i ? "L" : "M") + x(xs[i]).toFixed(2) + " " + y(hi[i]).toFixed(2);
+  for (let i = xs.length - 1; i >= 0; i--) d += "L" + x(xs[i]).toFixed(2) + " " + y(lo[i]).toFixed(2);
+  return el("path", { d: d + "Z", fill: colour, opacity: alpha || 0.16, stroke: "none" }, svg);
+}
+
+/* ---------------------------------------------------------------- the grid lookup.
+   The cells were written in the order temperature, transmission, timing, strength, so the index
+   of one combination is a mixed-radix number in that order. */
+function cellIndex(iTemp, iTrans, iTiming, iStrength) {
+  return ((iTemp * AX.transmission.length + iTrans) * AX.timing_days.length + iTiming)
+         * AX.strength.length + iStrength;
+}
+const BASE = cellIndex(AX.temperature.indexOf(0), AX.transmission.indexOf(1),
+                       AX.timing_days.indexOf(0), AX.strength.indexOf(1));
+
+const sliders = {
+  trans: document.getElementById("s-trans"),
+  timing: document.getElementById("s-timing"),
+  strength: document.getElementById("s-strength"),
+  temp: document.getElementById("s-temp"),
+};
+function current() {
+  return {
+    iTrans: +sliders.trans.value, iTiming: +sliders.timing.value,
+    iStrength: +sliders.strength.value, iTemp: +sliders.temp.value,
+  };
+}
+function fmt(n, digits) {
+  return n.toLocaleString(undefined, { minimumFractionDigits: digits || 0, maximumFractionDigits: digits || 0 });
+}
+function weekLabel(w) { return "wk " + (w + 1); }
+
+/* ---------------------------------------------------------------- what-if view */
+function drawWhatIf() {
+  const c = current();
+  const idx = cellIndex(c.iTemp, c.iTrans, c.iTiming, c.iStrength);
+  const cell = DATA.grid.cells[idx], base = DATA.grid.cells[BASE];
+  const curve = DATA.grid.weekly[idx], baseCurve = DATA.grid.weekly[BASE];
+
+  document.getElementById("v-trans").textContent = "x" + AX.transmission[c.iTrans].toFixed(2);
+  const shift = AX.timing_days[c.iTiming];
+  document.getElementById("v-timing").textContent =
+    shift === 0 ? "as it happened" : Math.abs(shift) + " days " + (shift < 0 ? "earlier" : "later");
+  const st = AX.strength[c.iStrength];
+  document.getElementById("v-strength").textContent =
+    st === 0 ? "no control" : st === 1 ? "as it happened" : "x" + st.toFixed(1);
+  const dt = AX.temperature[c.iTemp];
+  document.getElementById("v-temp").textContent = (dt > 0 ? "+" : "") + dt.toFixed(1) + " °C";
+
+  const change = base.total > 0 ? 100 * (cell.total / base.total - 1) : 0;
+  document.getElementById("k-total").textContent = fmt(cell.total);
+  const chEl = document.getElementById("k-change");
+  chEl.textContent = Math.abs(change) < 0.5 ? "as the season went"
+    : (change > 0 ? "+" : "") + change.toFixed(0) + "% against what happened";
+  chEl.className = "d " + (change > 0.5 ? "up" : change < -0.5 ? "down" : "flat");
+  document.getElementById("k-peak").textContent = weekLabel(cell.peak_week);
+  const peakShift = cell.peak_week - base.peak_week;
+  document.getElementById("k-peakd").textContent =
+    peakShift === 0 ? "unchanged" : Math.abs(peakShift) + " week(s) " + (peakShift < 0 ? "earlier" : "later");
+  document.getElementById("k-peakn").textContent = fmt(cell.peak_cases);
+  document.getElementById("k-attack").textContent = cell.attack_rate_pct.toFixed(2) + "%";
+
+  const svg = document.getElementById("chart-whatif");
+  clear(svg);
+  const pad = { l: 46, r: 14, t: 12, b: 34 };
+  const w = 720, h = 300;
+  const weeks = Array.from({ length: NW }, (_, i) => i);
+  const ymax = nice(Math.max(...curve, ...baseCurve, ...observedWeekly()) * 1.1);
+  const x = scale(0, NW - 1, pad.l, w - pad.r), y = scale(0, ymax, h - pad.b, pad.t);
+  const xticks = [];
+  for (let i = 0; i < NW; i += 4) xticks.push([i, "wk " + (i + 1)]);
+  axes(svg, x, y, NW, ymax, pad, "Week of the season", "Reported cases per week", xticks);
+
+  const obs = observedWeekly();
+  obs.forEach((v, i) => {
+    if (v > 0) el("circle", { cx: x(i), cy: y(v), r: 2.6, fill: "var(--ink)" }, svg);
+  });
+  path(svg, weeks, baseCurve, x, y, "var(--gray)", 1.6, "4 3");
+  path(svg, weeks, curve, x, y, "var(--blue)", 2.4);
+
+  document.getElementById("cap-whatif").textContent =
+    "Dashed grey is the season at the fitted values and blue is the same model with the settings on"
+    + " the left. Points are the cases that were actually reported. All three are reports per week,"
+    + " so the model has been pushed through the reporting delay to sit on the same clock as the"
+    + " points: the curve shows when cases appear in a report, not when people fell ill.";
+  document.getElementById("insight").innerHTML = insight(c, cell, base);
+  if (location.hash.slice(1) !== state()) history.replaceState(null, "", "#" + state());
+}
+
+let OBS_WEEKLY = null;
+function observedWeekly() {
+  if (OBS_WEEKLY) return OBS_WEEKLY;
+  const start = new Date(DATA.study.season[0] + "T00:00:00Z");
+  const out = new Array(NW).fill(0);
+  DATA.fitted.report_dates.forEach((d, i) => {
+    const day = Math.round((new Date(d + "T00:00:00Z") - start) / 86400000);
+    const wk = Math.min(Math.max(Math.floor(day / 7), 0), NW - 1);
+    out[wk] += DATA.fitted.observed[i];
+  });
+  OBS_WEEKLY = out;
+  return out;
+}
+
+/* One sentence that says what the current setting is worth, in the units a decision is made in. */
+function insight(c, cell, base) {
+  const parts = [];
+  const earlier = cellIndex(c.iTemp, c.iTrans, Math.max(c.iTiming - 1, 0), c.iStrength);
+  const d = DATA.grid.cells[earlier].total - cell.total;
+  const days = AX.timing_days[c.iTiming] - AX.timing_days[Math.max(c.iTiming - 1, 0)];
+  if (days > 0 && Math.abs(d) > 0.5) {
+    parts.push("Responding " + days + " days earlier than this removes about "
+      + fmt(Math.abs(d)) + " reported cases, "
+      + (cell.total > 0 ? Math.abs(100 * d / cell.total).toFixed(0) : "0") + "% of the season.");
+  }
+  const noControl = DATA.grid.cells[cellIndex(c.iTemp, c.iTrans, c.iTiming, AX.strength.indexOf(0))];
+  if (noControl && noControl.total > cell.total) {
+    parts.push("Without any vector control the same season reaches " + fmt(noControl.total)
+      + " cases, so the response as modelled is worth "
+      + fmt(noControl.total - cell.total) + " of them.");
+  }
+  if (base.total > 0 && cell.total / base.total > 3) {
+    parts.push("This is more than three times the season that happened: treat the number as a"
+      + " direction, not a prediction, because nothing in the fit constrains the model this far out.");
+  }
+  return parts.join(" ");
+}
+
+/* ---------------------------------------------------------------- the fitted season */
+function drawSeason() {
+  const f = DATA.fitted;
+  const svg = document.getElementById("chart-fit");
+  clear(svg);
+  const pad = { l: 48, r: 14, t: 12, b: 34 }, w = 720, h = 280;
+  const n = f.observed.length;
+  const ymax = nice(Math.max(...f.expected[2], ...f.observed) * 1.05);
+  const x = scale(0, n - 1, pad.l, w - pad.r), y = scale(0, ymax, h - pad.b, pad.t);
+  const idx = Array.from({ length: n }, (_, i) => i);
+  const xticks = idx.filter(i => i % Math.ceil(n / 6) === 0).map(i => [i, f.report_dates[i].slice(5)]);
+  axes(svg, x, y, n, ymax, pad, "Report date", "Cases per report", xticks);
+  band(svg, idx, f.expected[0], f.expected[2], x, y, "var(--blue)", 0.18);
+  path(svg, idx, f.expected[1], x, y, "var(--blue)", 2.2);
+  f.observed.forEach((v, i) => el("circle", { cx: x(i), cy: y(v), r: 3, fill: "var(--ink)" }, svg));
+
+  const svg2 = document.getElementById("chart-rt");
+  clear(svg2);
+  const h2 = 240, pad2 = { l: 48, r: 14, t: 12, b: 34 };
+  const m = f.rt[1].length;
+  const ymax2 = nice(Math.max(...f.rt[2]) * 1.05);
+  const x2 = scale(0, m - 1, pad2.l, 720 - pad2.r), y2 = scale(0, ymax2, h2 - pad2.b, pad2.t);
+  const di = Array.from({ length: m }, (_, i) => i);
+  const ticks2 = [];
+  for (let i = 0; i < m; i += Math.ceil(m / 6)) ticks2.push([i, f.dates[i].slice(5)]);
+  axes(svg2, x2, y2, m, ymax2, pad2, "Date", "R_T(t)", ticks2);
+  band(svg2, di, f.rt[0], f.rt[2], x2, y2, "var(--green)", 0.18);
+  path(svg2, di, f.rt[1], x2, y2, "var(--green)", 2.2);
+  el("line", { x1: pad2.l, x2: 720 - pad2.r, y1: y2(1), y2: y2(1),
+               stroke: "var(--ink2)", "stroke-width": 1, "stroke-dasharray": "4 3" }, svg2);
+
+  const host = document.getElementById("counterfactuals");
+  if (!DATA.scenarios || !DATA.scenarios.interventions) { host.innerHTML = ""; return; }
+  const rows = DATA.scenarios.interventions.slice(1);
+  host.innerHTML = "<h2>What would have changed the season</h2><table><thead><tr>"
+    + "<th>Counterfactual</th><th>Reported cases</th><th>Change</th><th>95% interval</th>"
+    + "</tr></thead><tbody>"
+    + rows.map(r => {
+        const q = r.change_pct, cls = q[1] > 0 ? "up" : q[1] < 0 ? "down" : "flat";
+        return `<tr><td>${r.scenario}</td><td>${fmt(r.reported[1])}</td>`
+             + `<td class="${cls}">${q[1] > 0 ? "+" : ""}${q[1].toFixed(1)}%</td>`
+             + `<td>${q[0].toFixed(1)} to ${q[2].toFixed(1)}%</td></tr>`;
+      }).join("")
+    + "</tbody></table><p class='sub' style='margin-top:8px'>Each row is the whole posterior re-run"
+    + " with one thing changed, so the interval carries the uncertainty the sliders cannot show.</p>";
+}
+
+/* ---------------------------------------------------------------- the seasons ahead */
+function drawAhead() {
+  const host = document.getElementById("ahead-body");
+  if (!DATA.projections) {
+    host.innerHTML = "<div class='note'>No projections in this bundle. Run "
+      + "<code>arbofit project your_study.yaml</code> and build the dashboard again.</div>";
+    return;
+  }
+  const p = DATA.projections;
+  host.innerHTML = "<figure><svg id='chart-window' viewBox='0 0 720 280'></svg>"
+    + "<figcaption>One infectious traveller arrives in that week of the year and nothing else is"
+    + " imported. The line is how often that single introduction grows into at least 25 local"
+    + " infections, over the posterior. Outside the window, introductions die out on their own.</figcaption></figure>";
+  const svg = document.getElementById("chart-window");
+  const rows = p.window_of_vulnerability;
+  const pad = { l: 46, r: 14, t: 12, b: 34 }, w = 720, h = 280;
+  const ymax = nice(Math.max(...rows.map(r => r.p_ge25_pct)) * 1.15);
+  const x = scale(1, 52, pad.l, w - pad.r), y = scale(0, ymax, h - pad.b, pad.t);
+  const xticks = [[1, "Jan"], [9, "Mar"], [18, "May"], [27, "Jul"], [36, "Sep"], [44, "Nov"], [52, "Dec"]];
+  axes(svg, x, y, 52, ymax, pad, "Week an introduction arrives", "P(at least 25 local infections) (%)", xticks);
+  path(svg, rows.map(r => r.week), rows.map(r => r.p_ge25_pct), x, y, "var(--vermilion)", 2.4);
+  if (p.weeks_above_10_pct && p.weeks_above_10_pct.length === 2) {
+    const [a, b] = p.weeks_above_10_pct;
+    el("rect", { x: x(a), y: pad.t, width: x(b) - x(a), height: h - pad.b - pad.t,
+                 fill: "var(--vermilion)", opacity: 0.08 }, svg);
+  }
+
+  if (p.next_season) {
+    const byPolicy = p.next_season.filter(r => r.imports === "x1");
+    host.innerHTML += "<h2>One season ahead</h2><table><thead><tr><th>Climate</th><th>Response</th>"
+      + "<th>P(10+ cases)</th><th>P(50+ cases)</th><th>Median reported</th></tr></thead><tbody>"
+      + byPolicy.map(r => `<tr><td>${r.climate}</td><td>${r.policy.replace(/_/g, " ")}</td>`
+          + `<td>${r.p_ge10_pct}%</td><td>${r.p_ge50_pct}%</td><td>${fmt(r.reported_median)}</td></tr>`).join("")
+      + "</tbody></table>";
+  }
+  if (p.accumulating_risk) {
+    const keys = Object.keys(p.accumulating_risk);
+    host.innerHTML += "<h2>Several seasons, one susceptible population</h2><table><thead><tr>"
+      + "<th>Scenario</th><th>P(an outbreak in any year)</th><th>Expected outbreak years</th>"
+      + "</tr></thead><tbody>"
+      + keys.map(k => {
+          const v = p.accumulating_risk[k];
+          return `<tr><td>${k}</td><td>${v.p_any_outbreak_year_pct}%</td>`
+               + `<td>${v.expected_outbreak_years}</td></tr>`;
+        }).join("")
+      + "</tbody></table><p class='sub' style='margin-top:8px'>Immunity carries from one season to"
+      + " the next, so these are not four independent years.</p>";
+  }
+}
+
+/* ---------------------------------------------------------------- temperature */
+function drawThermal() {
+  const t = DATA.thermal, svg = document.getElementById("chart-thermal");
+  clear(svg);
+  const pad = { l: 46, r: 14, t: 12, b: 36 }, w = 720, h = 300;
+  const x = scale(t.temperature[0], t.temperature[t.temperature.length - 1], pad.l, w - pad.r);
+  const y = scale(0, 1.05, h - pad.b, pad.t);
+  const xticks = [15, 20, 25, 30, 35, 40].filter(v => v >= t.temperature[0]).map(v => [v, v + "°"]);
+  axes(svg, x, y, 1.05, 1.05, pad, "Mean temperature (°C)", "Relative transmission potential", xticks);
+  const temps = DATA.fitted.temperature;
+  if (temps && temps.length) {
+    const lo = Math.min(...temps), hi = Math.max(...temps);
+    el("rect", { x: x(lo), y: pad.t, width: x(hi) - x(lo), height: h - pad.b - pad.t,
+                 fill: "var(--blue)", opacity: 0.1 }, svg);
+    const label = el("text", { x: (x(lo) + x(hi)) / 2, y: pad.t + 14, "text-anchor": "middle",
+                               "font-size": 11, fill: "var(--blue)" }, svg);
+    label.textContent = "this season: " + lo.toFixed(1) + " to " + hi.toFixed(1) + " °C";
+  }
+  path(svg, t.temperature, t.relative_r0, x, y, "var(--vermilion)", 2.4);
+  el("line", { x1: x(t.optimum), x2: x(t.optimum), y1: pad.t, y2: h - pad.b,
+               stroke: "var(--ink2)", "stroke-dasharray": "4 3" }, svg);
+  const o = el("text", { x: x(t.optimum) + 6, y: pad.t + 12, "font-size": 11, fill: "var(--ink2)" }, svg);
+  o.textContent = "optimum " + t.optimum.toFixed(1) + " °C";
+  document.getElementById("cap-thermal").textContent =
+    "Transmission potential against temperature, relative to its maximum. The shaded band is the"
+    + " range this season actually spent, which is what decides how much of the curve matters here.";
+}
+
+/* ---------------------------------------------------------------- wiring */
+function state() {
+  const c = current();
+  return [c.iTrans, c.iTiming, c.iStrength, c.iTemp].join(",");
+}
+function restore() {
+  const parts = location.hash.slice(1).split(",").map(Number);
+  if (parts.length === 4 && parts.every(v => Number.isInteger(v))) {
+    sliders.trans.value = parts[0]; sliders.timing.value = parts[1];
+    sliders.strength.value = parts[2]; sliders.temp.value = parts[3];
+  }
+}
+for (const key in sliders) sliders[key].addEventListener("input", drawWhatIf);
+document.getElementById("reset").addEventListener("click", () => {
+  sliders.trans.value = AX.transmission.indexOf(1);
+  sliders.timing.value = AX.timing_days.indexOf(0);
+  sliders.strength.value = AX.strength.indexOf(1);
+  sliders.temp.value = AX.temperature.indexOf(0);
+  drawWhatIf();
+});
+document.querySelectorAll(".tab").forEach(tab => {
+  tab.addEventListener("click", () => {
+    document.querySelectorAll(".tab").forEach(t => t.setAttribute("aria-selected", String(t === tab)));
+    ["whatif", "season", "ahead", "thermal"].forEach(v => {
+      document.getElementById("view-" + v).hidden = v !== tab.dataset.view;
+    });
+    if (tab.dataset.view === "season") drawSeason();
+    if (tab.dataset.view === "ahead") drawAhead();
+    if (tab.dataset.view === "thermal") drawThermal();
+  });
+});
+window.addEventListener("resize", () => { drawWhatIf(); });
+
+document.title = DATA.study.location + " dashboard";
+document.getElementById("title").textContent = DATA.study.location;
+// Open the guide the first time someone opens the file, and leave it closed once they have read
+// it. The state lives in this browser only; a copy of the file sent to someone else opens with
+// the guide showing, which is the point.
+try {
+  const seen = localStorage.getItem("arbofit-guide-seen");
+  if (!seen) {
+    document.getElementById("guide").open = true;
+    localStorage.setItem("arbofit-guide-seen", "1");
+  }
+} catch (e) {
+  document.getElementById("guide").open = true;
+}
+document.getElementById("subtitle").textContent =
+  DATA.study.reported_total.toLocaleString() + " locally acquired cases reported in "
+  + DATA.study.n_reports + " reports, "
+  + DATA.study.season[0] + " to " + DATA.study.season[1] + ", population "
+  + DATA.study.population.toLocaleString() + ".";
+restore();
+drawWhatIf();
+</script>
+</body>
+</html>

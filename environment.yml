@@ -1,0 +1,27 @@
+# A conda environment for arbofit, for people who would rather not use pip.
+#
+#     conda env create -f environment.yml
+#     conda activate arbofit
+#     pip install -e .
+#
+# The versions are lower bounds. To reproduce a particular run exactly, read the versions out of
+# the provenance block the run wrote and pin those.
+name: arbofit
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - numpy>=1.26
+  - pandas>=2.1
+  - scipy>=1.11
+  - matplotlib>=3.8
+  - numba>=0.59
+  - sympy>=1.12
+  - h5py>=3.10
+  - pyyaml>=6.0
+  - pytest>=8.0
+  - pip
+  - pip:
+      - emcee>=3.1
+      - arviz>=0.17
+      - streamlit>=1.36

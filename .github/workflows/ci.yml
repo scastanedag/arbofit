@@ -1,0 +1,68 @@
+# Tests and lint on every push, on the two Python versions the package supports. ArviZ 1.x
+# needs 3.12, and the diagnostics this tool reports are read through its interface, which
+# is why 3.11 is not among them.
+#
+# The synthetic example is generated and fitted briefly as part of this, which is the end-to-end
+# check: if the command-line tool, the study reader, the sampler and the output writer stop
+# agreeing with each other, a unit test might not notice and this will.
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.13"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+
+      - name: Install
+        run: pip install -e ".[dev]"
+
+      - name: Lint
+        run: |
+          ruff check .
+          ruff format --check .
+
+      - name: Test
+        run: pytest -q
+
+      - name: Fit the synthetic example end to end
+        run: |
+          python examples/synthetic_city/make_data.py
+          arbofit validate examples/synthetic_city/synthetic_city.yaml
+          # 600 steps cannot converge, and the tool exits 2 when a fit has not; the chain it
+          # writes is still what the commands below need.
+          arbofit fit examples/synthetic_city/synthetic_city.yaml --steps 600 || true
+          arbofit summarise examples/synthetic_city/synthetic_city.yaml
+          arbofit scenarios examples/synthetic_city/synthetic_city.yaml
+          arbofit dashboard examples/synthetic_city/synthetic_city.yaml
+
+      - name: Exercise the multi-season fit and the projections
+        # Both are overnight jobs at their real settings. These runs are far too short to mean
+        # anything, and they exist to catch the kind of break a unit test misses: a command that
+        # cannot start, a study field read under the wrong name, a worker process that dies.
+        run: |
+          arbofit multiseason examples/synthetic_city/synthetic_city.yaml --steps 200 || true
+          arbofit project examples/synthetic_city/synthetic_city.yaml --draws 4 --workers 2 --years 2
+          test -s examples/synthetic_city/output/projections.json
+
+      - name: Check the dashboard is self-contained
+        run: |
+          page=examples/synthetic_city/output/dashboard/synthetic_city_dashboard.html
+          test -s "$page"
+          grep -q "arbofit-data" "$page"
+          ! grep -Eq 'src="https?://|href="https?://[^"]*\.css' "$page"
