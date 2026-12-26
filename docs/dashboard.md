@@ -135,12 +135,16 @@ switches between:
 from arbofit import dashboard as dash
 
 payload["geography"] = dash.geography(
-    features={"north": [[(lon, lat), ...]], "south": [[...]]},   # rings per unit
+    features={"north": [[(lon, lat), ...]], "south": [[...]]},  # rings per unit
     layers=[
-        {"id": "incidence", "label": "Cases per 100 000", "values": {"north": 12.4, "south": 0.0},
-         "unit": "per 100 000", "scale": "symlog"},
-        {"id": "season", "label": "Days above half-maximum suitability",
-         "values": {"north": 180, "south": 145}},
+        {
+            "id": "incidence",
+            "label": "Cases per 100 000",
+            "values": {"north": 12.4, "south": 0.0},
+            "unit": "per 100 000",
+            "scale": "symlog",
+        },
+        {"id": "season", "label": "Days above half-maximum suitability", "values": {"north": 180, "south": 145}},
     ],
     names={"north": "North district", "south": "South district"},
     outline={"keys": ["north"], "label": "most likely cluster"},
