@@ -1,5 +1,8 @@
 # arbofit
 
+#Sergio Castaneda, Paula Castaneda, Juan David Ramirez
+
+
 Fit a temperature-driven transmission model to local arbovirus case reports, find out what would
 have changed the outbreak, and project what the seasons ahead could bring.
 
